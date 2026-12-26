@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <code>Version: 1.0.0rc7</code> ·
+  <code>Version: 1.0.0rc8</code> ·
   <code>Python 3.10 – 3.13</code> ·
   <code>License: MIT</code> ·
   <code>Windows (.ani) & macOS (.cape)</code> ·
@@ -77,7 +77,7 @@ Cursor Studio does **not** lock you into any AI platform, paid API key, IDE, or 
 | Creation Mode | What You Need | AI / API Key Needed? | Offline? | Best For |
 |---|---|---|---|---|
 | **1. Quick From 1 Image** | 1 character image | None | 100% Offline | Fast first cursor theme in minutes |
-| **2. Multi-Pose with Any AI** | 1 reference image + any AI you already use (ChatGPT, Gemini, Claude, Midjourney, Jimeng, ComfyUI, or hand-drawn) | Zero API key required (copy EN/ZH prompt cards or Task Pack ZIP) | Local processing 100% offline | Distinct expressive poses across all 17 cursor states |
+| **2. Multi-Pose with Any AI** | 1 reference image + any AI you already use (ChatGPT, Gemini, Claude, Midjourney, Jimeng, ComfyUI, or hand-drawn) | Zero API key required (copy a prompt or download the ZIP in your interface language) | Local processing 100% offline | Distinct expressive poses across all 17 cursor states |
 | **3. Import Existing 17 Sprites** | 17 existing sticker/character images | None | 100% Offline | Artists & sticker creators converting existing packs |
 | **4. Try Offline Demo** | Nothing (3 built-in original mascots) | None | 100% Offline | Exploring the complete workbench immediately |
 
@@ -127,7 +127,7 @@ If RC7 flags an older animation as stale, rebuild and approve it once.
 
 No Python, no Node.js, no Git, and no administrator privileges required:
 
-1. Download `Cursor-Studio-v1.0.0rc7-Windows-x64.zip` from the release artifacts.
+1. Download `Cursor-Studio-v1.0.0rc8-Windows-x64.zip` from the release artifacts.
 2. Extract the entire ZIP to any local folder (Unicode and spaces are supported).
 3. Double-click **`CursorStudio.exe`** — the local Web Workbench opens automatically in your browser.
 4. Click **Quit** in the top-right header (or press `Ctrl+C` in the console window) when finished.

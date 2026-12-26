@@ -2,7 +2,7 @@
 
 from cursor_studio.config import load_dotenv_files
 
-__version__ = "1.0.0rc7"
+__version__ = "1.0.0rc8"
 
 # Automatically load local .env without overriding explicit process environment variables
 load_dotenv_files()

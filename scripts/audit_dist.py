@@ -15,6 +15,9 @@ from pathlib import Path
 from typing import List
 
 REQUIRED_WHEEL_FILES = [
+    "cursor_studio/core/motion.py",
+    "cursor_studio/prompts/poses.py",
+    "cursor_studio/sheets.py",
     "cursor_studio/data/presets/default_17_states.json",
     "cursor_studio/data/presets/pointer_styles.json",
     "cursor_studio/data/examples/demo_mascot/mascot_ref.png",

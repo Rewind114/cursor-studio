@@ -38,6 +38,7 @@ from cursor_studio.core.live2d_animator import (
     resolve_blink_plan,
 )
 from cursor_studio.core.mac_packager import export_macos_cape
+from cursor_studio.core.motion import MOTIONS, PARTICLES, checked_motion, motion_settings
 from cursor_studio.core.palette import extract_palette_from_image, hex_to_rgba
 from cursor_studio.core.pointer_engine import POINTER_HOTSPOTS_256, render_pointer_icon
 from cursor_studio.core.preview_builder import (
@@ -89,6 +90,8 @@ from cursor_studio.prompts import (
     validate_image_file,
 )
 from cursor_studio.prompts.engine import VALID_MOTIFS, VALID_STYLES
+from cursor_studio.prompts.poses import pose_menu, prompt_draft
+from cursor_studio.sheets import SHEETS, PILOT_IDS
 from cursor_studio.schema import (
     HUMAN_GATE_STAGES,
     STAGES,
@@ -252,13 +255,13 @@ class StudioService:
             if (pdir / "raw" / f"bframe_{st['key']}.png").is_file()
         ]
         raw_sheets_imported = sorted(
-            sk for sk in ("sheet1", "sheet2", "sheet3")
+            sk for sk in SHEETS
             if sk in m.raw_sheets and (pdir / m.raw_sheets[sk]).is_file()
         )
         blink_refs = [
             str(st["key"])
             for st in m.states
-            if (pdir / "raw" / f"blink_{st['key']}.png").is_file()
+            if m.uses_blink_file(st["key"]) and (pdir / "raw" / f"blink_{st['key']}.png").is_file()
         ]
         valid_gates = {g: m.is_gate_valid(g, pdir) for g in ("planned", "pilot_approved", "static_approved", "animated_approved")}
         exports = self._build_exports_manifest(pdir, m, valid_gates)
@@ -273,6 +276,9 @@ class StudioService:
             "raw_sheets_imported": raw_sheets_imported,
             "static_files": [p.name for p in stickers],
             "has_character_analysis": bool(m.character_analysis),
+            "motion_options": MOTIONS,
+            "particle_options": PARTICLES,
+            "motion_settings": {st["key"]: motion_settings(st) for st in m.states},
             "qa_reports": dict(m.qa_reports),
             "counts": {
                 "static_stickers": len(stickers),
@@ -323,7 +329,7 @@ class StudioService:
         blink_on = bool(st.get("blink", False))
         raw_override = m.eye_overrides.get(key) or []
         sp_stat = sp_p.stat() if sp_p.is_file() else None
-        bl_stat = blink_p.stat() if blink_p.is_file() else None
+        bl_stat = blink_p.stat() if m.uses_blink_file(key) and blink_p.is_file() else None
 
         cache_key = (
             str(pdir.resolve()),
@@ -780,13 +786,29 @@ class StudioService:
                 m.states = updates["states"]
                 anim_only_changed = True
 
+            if "motion_changes" in updates:
+                self._require_valid_gate(m, pdir, "static_approved", "motion_changes")
+                changes = updates["motion_changes"]
+                states = {st["key"]: st for st in m.states}
+                if not isinstance(changes, dict) or changes.keys() - states.keys():
+                    raise ValueError("Unknown animation state")
+                for key, patch in changes.items():
+                    settings = checked_motion(states[key], patch)
+                    if settings != motion_settings(states[key]):
+                        states[key].update(settings)
+                        self._invalidate_downstream(pdir, m, scope="animation", state_key=key, reason="motion changed")
+
             if "state_patch" in updates and isinstance(updates["state_patch"], dict):
                 target_key = str(updates["state_patch"].get("key", ""))
+                patch_dict = updates["state_patch"]
+                motion_fields = ("motion_preset", "motion_strength", "follow_through", "particle", "blink", "use_bframe")
                 for st in m.states:
                     if st["key"] == target_key or str(st["id"]) == target_key:
-                        for k in ("pose_prompt", "motion_preset", "particle", "blink"):
-                            if k in updates["state_patch"]:
-                                st[k] = updates["state_patch"][k]
+                        motion_delta = {k: patch_dict[k] for k in motion_fields if k in patch_dict}
+                        if motion_delta:
+                            st.update(checked_motion(st, motion_delta))
+                        if "pose_prompt" in patch_dict:
+                            st["pose_prompt"] = patch_dict["pose_prompt"]
                         anim_only_changed = True
                         anim_state_key = str(st["key"])
 
@@ -918,13 +940,15 @@ class StudioService:
         confirm_paid: Any = False,
         allow_fallback: bool = True,
         confirm_external_upload: Any = None,
+        pose_choices: Optional[dict] = None,
+        prompt_language: Optional[str] = None,
     ) -> Dict[str, Any]:
         with self._project_lock(project_name):
             pdir = self.project_dir(project_name)
             m = ProjectManifest.load(pdir)
             self._require_valid_gate(m, pdir, "planned", "run_pilot")
 
-            prompt = build_pilot_prompt(m)
+            prompt = build_pilot_prompt(prompt_draft(m, pose_choices), prompt_language)
             out_img = pdir / "pilot" / "pilot_sheet.png"
             prompt_p = pdir / "pilot" / "prompt_pilot.md"
 
@@ -961,7 +985,9 @@ class StudioService:
             raise ImageValidationError(f"{label} 质检未通过，未替换原素材。", qa_report=qa)
         return qa
 
-    def import_pilot_sheet(self, project_name: str, sheet_path: Path, cols: int = 2, rows: int = 1) -> Dict[str, Any]:
+    def import_pilot_sheet(
+        self, project_name: str, sheet_path: Path, cols: int = 2, rows: int = 1, *, offline_preview: bool = False,
+    ) -> Dict[str, Any]:
         with self._project_lock(project_name):
             pdir = self.project_dir(project_name)
             m = ProjectManifest.load(pdir)
@@ -998,7 +1024,10 @@ class StudioService:
             prev_p = render_pilot_preview(composed_pairs, m.display_title, pdir / "pilot" / "pilot_preview.png")
             m.pilot_sheet = dst.relative_to(pdir).as_posix()
             m.style_anchor = anchor_p.relative_to(pdir).as_posix()
+            qa["artwork_source"] = "quick" if offline_preview else "import"
             m.qa_reports["pilot"] = qa
+            if m.raw_sheets and previous != m.compute_pilot_revision(pdir):
+                self._reset_sheet_sources(m, m.sheet_layout or "classic")
 
             if m.stage_index() >= STAGES.index("pilot_approved") and (
                 previous != m.compute_pilot_revision(pdir) or not m.is_gate_valid("pilot_approved", pdir)
@@ -1021,17 +1050,17 @@ class StudioService:
     # Stage 2: Full 17-State Static Stickers & Static Cursors (P0-3 auto-slicing!)
     # ------------------------------------------------------------------
     def _sheet_target_states(self, m: ProjectManifest, sheet_key: str) -> List[Dict[str, Any]]:
-        return {
-            "sheet1": m.states[0:6],
-            "sheet2": m.states[6:12],
-            "sheet3": m.states[12:17],
-        }[sheet_key]
+        states = {st["id"]: st for st in m.states}
+        return [states[i] for i in SHEETS[sheet_key].ids]
 
     def _sheet_needs_slicing(self, pdir: Path, m: ProjectManifest, sheet_key: str, sheet_file: Path) -> bool:
         cur_hash = sha256_file(sheet_file)
         if m.raw_sheet_hashes.get(sheet_key) != cur_hash:
             return True
-        for st in self._sheet_target_states(m, sheet_key):
+        targets = self._sheet_target_states(m, sheet_key)
+        if SHEETS[sheet_key].layout != "classic":
+            targets.extend(st for st in m.states if st["id"] in PILOT_IDS)
+        for st in targets:
             if not self._sticker_path(pdir, st).is_file():
                 return True
         return False
@@ -1114,8 +1143,9 @@ class StudioService:
             return {"provider": prov.capabilities().name, "downgraded_from": down_from, "downgrade_reason": down_reason, "sheets": results}
 
     def import_static_sheet(self, project_name: str, sheet_key: str, sheet_path: Path) -> Dict[str, Any]:
-        if sheet_key not in ("sheet1", "sheet2", "sheet3"):
-            raise ValueError("sheet_key must be one of: sheet1, sheet2, sheet3")
+        if sheet_key not in SHEETS:
+            raise ValueError("Unknown sheet layout")
+        spec = SHEETS[sheet_key]
         with self._project_lock(project_name):
             pdir = self.project_dir(project_name)
             m = ProjectManifest.load(pdir)
@@ -1125,6 +1155,23 @@ class StudioService:
             if not src.is_file():
                 raise FileNotFoundError(f"Sheet file not found: {src}")
             qa = self._check_import(src, "static_sheet", m, sheet_key)
+            outline_rgb = hex_to_rgba(str(m.palette.get("outline", "#1D2038")))[:3]
+            sprites = extract_sprite_sheet(src, rows=spec.rows, cols=spec.cols,
+                                           expected_count=spec.rows * spec.cols, target_size=512, outline_rgb=outline_rgb)
+            slice_map = self._sheet_target_states(m, sheet_key)
+            switching = spec.layout != (m.sheet_layout or "classic")
+            if spec.layout != "classic":
+                # The approved anchor is covered by the pilot gate. Never use the old grid
+                # or a preview with cursor arrows baked in as source art.
+                pilots = [st for st in m.states if st["id"] in PILOT_IDS]
+                pilots.sort(key=lambda st: st["id"])
+                if switching or not m.raw_sheets or any(not self._sticker_path(pdir, st).is_file() for st in pilots):
+                    pair = extract_sprite_sheet(pdir / "pilot" / "style_anchor.png", rows=1, cols=2,
+                                                expected_count=2, target_size=512, outline_rgb=outline_rgb)
+                    slice_map += pilots
+                    sprites += pair
+            if switching:
+                self._reset_sheet_sources(m, spec.layout)
 
             dst = pdir / "raw" / f"{sheet_key}{src.suffix.lower() or '.png'}"
             if src != dst.resolve():
@@ -1132,10 +1179,6 @@ class StudioService:
             m.raw_sheets[sheet_key] = dst.relative_to(pdir).as_posix()
             m.qa_reports[sheet_key] = qa
 
-            outline_rgb = hex_to_rgba(str(m.palette.get("outline", "#1D2038")))[:3]
-            sprites = extract_sprite_sheet(dst, rows=2, cols=3, expected_count=6, target_size=512, outline_rgb=outline_rgb)
-
-            slice_map = self._sheet_target_states(m, sheet_key)
             saved_keys = []
             for idx, st in enumerate(slice_map):
                 key = str(st["key"])
@@ -1207,6 +1250,7 @@ class StudioService:
         rework_state: str = "Normal",
         bframe_state: str = "Busy",
         user_feedback: str = "",
+        pose_choices: Optional[dict] = None,
     ) -> Dict[str, Any]:
         """Return structured bilingual (ZH + EN) prompt task cards for any AI platform."""
         pdir = self.project_dir(project_name)
@@ -1214,12 +1258,13 @@ class StudioService:
         qa_key = f"state:{rework_state}"
         qa_issues = (m.qa_reports.get(qa_key) or {}).get("issues") or []
         cards = build_all_task_cards(
-            m,
+            prompt_draft(m, pose_choices),
             rework_state=rework_state,
             bframe_state=bframe_state,
             qa_issues=qa_issues,
             user_feedback=user_feedback,
         )
+        cards["pose_options"] = {st["key"]: pose_menu(st) for st in m.states}
         cards["references"] = {
             "source_image": m.source_image,
             "source_exists": bool(m.source_image and (pdir / m.source_image).is_file()),
@@ -1228,13 +1273,18 @@ class StudioService:
         }
         return cards
 
-    def export_task_pack(self, project_name: str) -> Dict[str, Any]:
+    def export_task_pack(
+        self, project_name: str, pose_choices: Optional[dict] = None, language: Optional[str] = None,
+    ) -> Dict[str, Any]:
         """Export a self-contained portable task pack ZIP (all ZH/EN prompts + reference images)."""
         with self._project_lock(project_name):
             pdir = self.project_dir(project_name)
             m = ProjectManifest.load(pdir)
-            out_zip = pdir / "task_pack" / f"{m.ascii_name}_task_pack.zip"
-            info = export_project_task_pack_zip(pdir, m, out_zip)
+            if language not in (None, "zh", "en"):
+                raise ValueError("Unsupported prompt language")
+            suffix = f"_{language}" if language else ""
+            out_zip = pdir / "task_pack" / f"{m.ascii_name}_task_pack{suffix}.zip"
+            info = export_project_task_pack_zip(pdir, prompt_draft(m, pose_choices), out_zip, language)
             info["absolute_path"] = str(out_zip.resolve())
             m.record_event("export_task_pack", f"{out_zip.name} ({info['entry_count']} files)")
             m.save(pdir)
@@ -1274,6 +1324,7 @@ class StudioService:
         target_kind: str = "state",  # "pilot" | "sheet1" | "sheet2" | "sheet3" | "state" | "bframe"
         target_ref: str = "Normal",
         user_feedback: str = "",
+        pose_choices: Optional[dict] = None,
     ) -> Dict[str, Any]:
         """Run offline local quality inspection & return targeted bilingual rework prompt."""
         with self._project_lock(project_name):
@@ -1283,11 +1334,13 @@ class StudioService:
             if target_kind == "pilot":
                 fp = pdir / m.pilot_sheet if m.pilot_sheet else pdir / "pilot" / "pilot_sheet.png"
                 qa = inspect_generation_quality(fp, kind="pilot", palette=m.palette, state_label="Style Pilot 2x1")
+                if "artwork_source" in m.qa_reports.get("pilot", {}):
+                    qa["artwork_source"] = m.qa_reports["pilot"]["artwork_source"]
                 m.qa_reports["pilot"] = qa
                 m.save(pdir)
                 return {"qa_report": qa, "rework_card": None}
 
-            if target_kind in ("sheet1", "sheet2", "sheet3"):
+            if target_kind in SHEETS:
                 rel = m.raw_sheets.get(target_kind) or f"raw/{target_kind}.png"
                 qa = inspect_generation_quality(pdir / rel, kind="static_sheet", palette=m.palette, state_label=target_kind)
                 m.qa_reports[target_kind] = qa
@@ -1308,7 +1361,9 @@ class StudioService:
                 qa = inspect_generation_quality(fp, kind="single_sprite", palette=m.palette, state_label=lbl)
                 m.qa_reports[f"state:{key}"] = qa
 
-            rework_card = build_single_rework_card(m, key, qa_issues=qa["issues"], user_feedback=user_feedback).to_dict()
+            rework_card = build_single_rework_card(
+                prompt_draft(m, pose_choices), key, qa_issues=qa["issues"], user_feedback=user_feedback,
+            ).to_dict()
             m.save(pdir)
             return {"qa_report": qa, "rework_card": rework_card}
 
@@ -1466,12 +1521,24 @@ class StudioService:
     def _sticker_path(self, pdir: Path, st: Dict[str, Any]) -> Path:
         return pdir / "stickers_static" / f"{st['id']:02d}_{st['key']}.png"
 
+    @staticmethod
+    def _reset_sheet_sources(m: ProjectManifest, layout: str) -> None:
+        # Only detach old inputs. The originals remain on disk, and resume must
+        # not silently slice them over the user's new layout.
+        m.sheet_layout = layout
+        m.raw_sheets.clear()
+        m.raw_sheet_hashes.clear()
+        for key in SHEETS:
+            m.qa_reports.pop(key, None)
+
     def _ensure_static_sprites_from_sheets(self, pdir: Path, m: ProjectManifest) -> None:
-        for sk in ("sheet1", "sheet2", "sheet3"):
+        for sk, spec in SHEETS.items():
+            if spec.layout != (m.sheet_layout or "classic"):
+                continue
             found: Optional[Path] = None
             if sk in m.raw_sheets and (pdir / m.raw_sheets[sk]).is_file():
                 found = pdir / m.raw_sheets[sk]
-            else:
+            elif not m.sheet_layout:
                 for ext in (".png", ".jpg", ".jpeg", ".webp"):
                     cand = pdir / "raw" / f"{sk}{ext}"
                     if cand.is_file():
@@ -1553,7 +1620,7 @@ class StudioService:
             real_p = pdir / "previews" / "real_size_qa.png"
             if rendered or force or not grid_p.is_file() or "static" in m.stale_artifacts:
                 render_dark_cutout_qa(sprites, m.states, qa_dark)
-                render_static_grid(composed_c, m.states, f"{m.display_title} — Static 17 States", grid_p)
+                render_static_grid(composed_c, m.states, m.display_title, grid_p)
                 render_real_size_qa(composed_c, m.states, real_p)
 
             has_anim = (pdir / "previews" / "animated_preview.gif").is_file() and "animated" not in m.stale_artifacts
@@ -1595,6 +1662,45 @@ class StudioService:
     # ------------------------------------------------------------------
     def _anim_cache_dir(self, pdir: Path, key: str) -> Path:
         return pdir / "previews" / "anim_frames_c" / key
+
+    def _character_loop(self, pdir, m, st, size):
+        """Identical character rig for a temporary preview, GIFs, ANI and Mousecape."""
+        key = st["key"]
+        base = _load_rgba(self._sticker_path(pdir, st)).resize((size, size), Image.Resampling.LANCZOS)
+        action = pdir / "raw" / f"bframe_{key}.png"
+        blink = pdir / "raw" / f"blink_{key}.png"
+        frames = animate_sprite_frames(
+            base, st, m.palette, n_frames=m.n_frames, eye_override=m.eye_overrides.get(key),
+            b_frame_sprite=_load_rgba(action) if st.get("use_bframe", True) and action.is_file() else None,
+            blink_sprite=_load_rgba(blink) if m.uses_blink_file(key) and blink.is_file() else None,
+        )
+        return frames, base.getbbox()
+
+    def preview_motion(self, project_name: str, key: str, changes: dict) -> bytes:
+        """Return a transparent APNG in memory without saving edits or approving anything."""
+        from io import BytesIO
+
+        with self._project_lock(project_name):
+            pdir = self.project_dir(project_name)
+            m = ProjectManifest.load(pdir)
+            self._require_valid_gate(m, pdir, "static_approved", "preview_motion")
+            st = next((s for s in m.states if s["key"] == key), None)
+            if not st:
+                raise ValueError("Unknown animation state")
+            draft = {**st, **checked_motion(st, changes)}
+            frames, anchor = self._character_loop(pdir, m, draft, 256)
+            output = []
+            for i, frame in enumerate(frames):
+                angle = 15 + i * 360 / len(frames) if st.get("animated_pointer") else 15
+                if i == 0 or st.get('animated_pointer'):
+                    pointer, hs = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif,
+                                                      spinner_angle_deg=angle, out_size=256)
+                comp, _ = compose_cursor_frame(pointer, hs, frame, anchor_box=anchor)
+                output.append(comp)
+            buf = BytesIO()
+            output[0].save(buf, "PNG", save_all=True, append_images=output[1:], loop=0,
+                           duration=round(1000 / m.fps), compress_level=2, blend=0)
+            return buf.getvalue()
 
     def build_animated(
         self,
@@ -1640,10 +1746,11 @@ class StudioService:
                     "n_frames": m.n_frames,
                     "transparent_stickers": m.transparent_stickers,
                 }
-                if blink_p.is_file():
+                if m.uses_blink_file(key) and blink_p.is_file():
                     hash_payload["blink_sprite"] = sha256_file(blink_p)
-                if st.get("blink"):
-                    hash_payload["eye_detector"] = ANIMATION_ENGINE_VERSION
+                hash_payload["animation_engine"] = ANIMATION_ENGINE_VERSION
+                hash_payload["settings"] = motion_settings(st)
+                hash_payload["animated_pointer"] = bool(st.get("animated_pointer"))
                 cur_hash = sha256_dict(hash_payload)
 
                 fdir = self._anim_cache_dir(pdir, key)
@@ -1663,19 +1770,7 @@ class StudioService:
                     _, hs_256 = compose_cursor_frame(ptr0, hs0, sp0, preset_letter="C", canvas_size=256)
                     cached.append(key)
                 else:
-                    sp_im = _load_rgba(sp_p)
-                    b_im = _load_rgba(b_frame_p) if b_frame_p.is_file() else None
-                    blink_im = _load_rgba(blink_p) if blink_p.is_file() else None
-                    chibi_256 = sp_im.resize((256, 256), Image.Resampling.LANCZOS)
-                    chibi_frames = animate_sprite_frames(
-                        chibi_256,
-                        state_spec=st,
-                        palette=m.palette,
-                        n_frames=m.n_frames,
-                        eye_override=m.eye_overrides.get(key),
-                        b_frame_sprite=b_im,
-                        blink_sprite=blink_im,
-                    )
+                    chibi_frames, anchor = self._character_loop(pdir, m, st, 256)
                     save_animated_gif(chibi_frames, st_gif, size=200, fps=m.fps, transparent=bool(m.transparent_stickers))
 
                     is_spin = bool(st.get("animated_pointer", False))
@@ -1687,8 +1782,9 @@ class StudioService:
                         old_fr.unlink(missing_ok=True)
                     for i, ch_fr in enumerate(chibi_frames):
                         ang = (15.0 + i * (360.0 / m.n_frames)) % 360.0 if is_spin else 15.0
-                        ptr_im, ptr_hs = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif, spinner_angle_deg=ang, out_size=256)
-                        comp, hs_256 = compose_cursor_frame(ptr_im, ptr_hs, ch_fr, preset_letter="C", canvas_size=256)
+                        if i == 0 or is_spin:
+                            ptr_im, ptr_hs = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif, spinner_angle_deg=ang, out_size=256)
+                        comp, hs_256 = compose_cursor_frame(ptr_im, ptr_hs, ch_fr, preset_letter="C", canvas_size=256, anchor_box=anchor)
                         comp.save(fdir / f"f_{i:02d}.png", "PNG")
                         frames_c.append(comp)
 
@@ -1705,7 +1801,7 @@ class StudioService:
                 render_animated_grid_gif(
                     anim_c_map,
                     m.states,
-                    f"{m.display_title} — Animated 17 States ({m.n_frames}f {m.fps}FPS)",
+                    m.display_title,
                     grid_gif,
                     fps=m.fps,
                     qa_frame_dir=pdir / "previews",
@@ -1778,10 +1874,12 @@ class StudioService:
             "fps": m.fps,
             "n_frames": m.n_frames,
         }
-        if mode == "animated" and blink_p.is_file():
+        if mode == "animated" and m.uses_blink_file(key) and blink_p.is_file():
             payload["blink_sprite"] = sha256_file(blink_p)
-        if mode == "animated" and st.get("blink"):
-            payload["eye_detector"] = ANIMATION_ENGINE_VERSION
+        if mode == "animated":
+            payload["animation_engine"] = ANIMATION_ENGINE_VERSION
+            payload["settings"] = motion_settings(st)
+            payload["animated_pointer"] = bool(st.get("animated_pointer"))
         return sha256_dict(payload)
 
     def package_project(
@@ -1822,22 +1920,16 @@ class StudioService:
 
             chibi_256_cache: Dict[str, List[Image.Image]] = {}
             chibi_320_cache: Dict[str, List[Image.Image]] = {}
+            anchors = {}
 
             def get_chibi_frames(st: Dict[str, Any], sz: int) -> List[Image.Image]:
                 key = str(st["key"])
                 cache = chibi_256_cache if sz == 256 else chibi_320_cache
                 if key not in cache:
-                    sp_im = _load_rgba(self._sticker_path(pdir, st))
-                    b_p = pdir / "raw" / f"bframe_{key}.png"
-                    b_im = _load_rgba(b_p) if b_p.is_file() else None
-                    blink_p = pdir / "raw" / f"blink_{key}.png"
-                    blink_im = _load_rgba(blink_p) if blink_p.is_file() else None
                     if mode_norm == "animated":
-                        cache[key] = animate_sprite_frames(
-                            sp_im.resize((sz, sz), Image.Resampling.LANCZOS),
-                            st, m.palette, n_frames=m.n_frames, eye_override=m.eye_overrides.get(key), b_frame_sprite=b_im, blink_sprite=blink_im,
-                        )
+                        cache[key], anchors[key, sz] = self._character_loop(pdir, m, st, sz)
                     else:
+                        sp_im = _load_rgba(self._sticker_path(pdir, st))
                         cache[key] = [sp_im.resize((sz, sz), Image.Resampling.LANCZOS)]
                 return cache[key]
 
@@ -1893,8 +1985,9 @@ class StudioService:
                             hs_256 = (16.0, 16.0)
                             for i in range(n_out):
                                 ang = (15.0 + i * (360.0 / m.n_frames)) % 360.0 if is_spin else 15.0
-                                ptr_im, ptr_hs = render_pointer_icon(key_i, m.palette, style_name=m.pointer_style, motif=m.motif, spinner_angle_deg=ang, out_size=256)
-                                comp, hs_256 = compose_cursor_frame(ptr_im, ptr_hs, ch_list[i % len(ch_list)], preset_letter=letter, canvas_size=256)
+                                if i == 0 or is_spin:
+                                    ptr_im, ptr_hs = render_pointer_icon(key_i, m.palette, style_name=m.pointer_style, motif=m.motif, spinner_angle_deg=ang, out_size=256)
+                                comp, hs_256 = compose_cursor_frame(ptr_im, ptr_hs, ch_list[i % len(ch_list)], preset_letter=letter, canvas_size=256, anchor_box=anchors.get((key_i, 256)))
                                 frames_256.append(comp)
                             return str(st_i["file"]), encode_ani_from_frames(frames_256, hs_256, fps=m.fps), ck, fp_i
 
@@ -1957,7 +2050,8 @@ class StudioService:
                             hs_256 = (16.0, 16.0)
                             for i in range(n_out):
                                 ang = (15.0 + i * (360.0 / m.n_frames)) % 360.0 if is_spin else 15.0
-                                ptr_im, ptr_hs = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif, spinner_angle_deg=ang, out_size=256)
+                                if i == 0 or is_spin:
+                                    ptr_im, ptr_hs = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif, spinner_angle_deg=ang, out_size=256)
                                 comp, hs_256 = compose_pointer_only_frame(ptr_im, ptr_hs, key, canvas_size=256)
                                 frames_256.append(comp)
                             _atomic_write_bytes(ani_p, encode_ani_from_frames(frames_256, hs_256, fps=m.fps))
@@ -2057,8 +2151,9 @@ class StudioService:
                             hs_320 = (20.0, 20.0)
                             for i in range(n_out):
                                 ang = (15.0 + i * (360.0 / m.n_frames)) % 360.0 if is_spin else 15.0
-                                ptr_im, ptr_hs = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif, spinner_angle_deg=ang, out_size=256)
-                                comp, hs_320 = compose_cursor_frame(ptr_im, ptr_hs, ch_list[i % len(ch_list)], preset_letter=letter, canvas_size=320)
+                                if i == 0 or is_spin:
+                                    ptr_im, ptr_hs = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif, spinner_angle_deg=ang, out_size=256)
+                                comp, hs_320 = compose_cursor_frame(ptr_im, ptr_hs, ch_list[i % len(ch_list)], preset_letter=letter, canvas_size=320, anchor_box=anchors.get((key, 320)))
                                 frames_320.append(comp)
                             rendered_320[key] = (frames_320, hs_320)
 
@@ -2223,7 +2318,7 @@ class StudioService:
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "pilot.png"
             pilot.save(src)
-            return self.import_pilot_sheet(project_name, src)
+            return self.import_pilot_sheet(project_name, src, offline_preview=True)
 
     def advance_quick(
         self, project_name: str, progress_cb: ProgressCb = None,

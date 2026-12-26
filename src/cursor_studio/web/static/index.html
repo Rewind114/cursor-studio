@@ -136,8 +136,6 @@
       border: 1.5px solid var(--border); border-radius: 12px; padding: 10px 14px; background: var(--panel2); margin-top: 10px;
     }
     details.adv-drawer summary { cursor: pointer; font-weight: 700; font-size: 13px; color: var(--muted); }
-    .lang-tabs { display: inline-flex; gap: 4px; }
-    .lang-tabs button.active { background: var(--ink); color: #fff; border-color: var(--ink); }
     .welcome-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; }
     @media (max-width: 1080px) { .welcome-grid { grid-template-columns: repeat(2, 1fr); } }
     @media (max-width: 640px) { .welcome-grid { grid-template-columns: 1fr; } }
@@ -273,6 +271,7 @@
               </div>
               <textarea id="new-notes" rows="2" style="width:100%;margin-bottom:8px;" data-i18n-placeholder="s0.notes_ph" placeholder="角色特征/风格补充（可选）"></textarea>
           </details>
+          <p id="quick-tip" class="muted" data-i18n="quick.tip">单图快做会保留原来的姿势。想要不同动作，请在制作方式中选择「自己导入素材 / 使用 AI」。</p>
           <button class="btn btn-primary" id="btn-init-project" onclick="initProject()" data-i18n="s0.btn_init">创建项目并生成创作任务卡</button>
           <button class="btn btn-primary" id="btn-quick-form" onclick="quickFromForm()" data-i18n="s0.btn_quick">开始制作</button>
           <button class="reset-picture" onclick="goHome()" data-i18n="create.cancel">取消</button>
@@ -311,6 +310,7 @@
       <div class="row work-title">
         <strong id="cur-proj-name"></strong>
         <span id="cur-stage-pill" hidden></span>
+        <a class="btn btn-sm hidden" id="btn-hdr-taskpack" download data-i18n="hdr.task_pack">下载提示词和参考图 ZIP</a>
           <button class="btn btn-sm hidden" id="quick-resume" onclick="advanceQuick()">继续离线制作</button>
       </div>
       <nav class="stepper">
@@ -321,8 +321,9 @@
         <button class="step-tab" id="tab-4" onclick="showTab(4)"><b>5</b><span data-i18n="nav.4">下载</span><span hidden id="tab-badge-4"></span></button>
       </nav>
     <section class="card" id="panel-0">
-      <h2 data-i18n="s0.title">第 1 步 — 上传参考图、配置色板与获取双语提示词</h2>
+      <h2 data-i18n="s0.title">第 1 步 — 上传参考图、配置色板与获取提示词</h2>
           <div id="plan-editor"></div>
+          <p class="route-hint" id="plan-route" hidden></p>
           <div class="row plan-actions">
             <button class="btn" id="btn-save-plan" onclick="savePlanEdits()" data-i18n="s0.btn_save_plan">保存方案修改</button>
             <button class="btn hidden" id="review-plan" onclick="rollbackTo('init')" data-i18n="s0.btn_review_plan">方案确认已失效，返回方案审核</button>
@@ -337,28 +338,32 @@
         <div class="row" style="justify-content:space-between;">
           <strong data-i18n="s0.analysis_heading">🧠 可选：角色视觉分析任务卡（把参考图 + 提示词发给任意多模态 AI，再把 JSON 贴回来）</strong>
           <div class="row">
-            <div class="lang-tabs">
-              <button class="btn btn-sm active" id="lang-analysis-zh" onclick="setCardLang('analysis','zh')">中文</button>
-              <button class="btn btn-sm" id="lang-analysis-en" onclick="setCardLang('analysis','en')">English</button>
+            <button class="btn btn-sm btn-primary" id="btn-copy-analysis" onclick="copyCard('analysis')" data-i18n="copy.prompt">复制提示词</button>
+            <div class="image-actions"><a class="btn btn-sm" id="dl-ref-0" href="#" download data-i18n="dl.ref">⬇️ 下载参考图</a>
+              <button type="button" class="btn btn-sm copy-picture" onclick="copyPicture(this)" data-i18n="copy.image">复制图片</button>
             </div>
-            <button class="btn btn-sm btn-primary" id="btn-copy-analysis-zh" onclick="copyCard('analysis','zh')" data-i18n="copy.zh">📋 复制中文提示词</button>
-            <button class="btn btn-sm" id="btn-copy-analysis-en" onclick="copyCard('analysis','en')" data-i18n="copy.en">📋 Copy English</button>
-            <a class="btn btn-sm" id="dl-ref-0" href="#" download data-i18n="dl.ref">⬇️ 下载参考图</a>
-            <a class="btn btn-sm btn-dark" id="dl-pack-0" href="#" download data-i18n="dl.pack">📦 导出完整任务包 ZIP</a>
           </div>
         </div>
-        <pre class="prompt-box" id="card-analysis-pre">创建或选择项目后自动生成中英文角色视觉分析提示词...</pre>
+        <div class="pose-grid" id="poses-analysis"></div>
+        <details class="pose-more">
+          <summary data-i18n="poses.others">选择其余 15 个动作</summary>
+          <div class="pose-grid" id="poses-others"></div>
+        </details>
+        <p class="muted pose-tip" data-i18n="poses.tip">选择会同步到本页的提示词和任务包，不会改变已有图片。</p>
+        <details class="pose-more">
+          <summary data-i18n="analysis.view">查看发给 AI 的完整提示词</summary>
+          <pre class="prompt-box" id="card-analysis-pre"></pre>
+        </details>
 
         <div style="margin-top:10px;">
-          <label class="muted"><strong data-i18n="s0.analysis_json_label">粘贴外部 AI 返回的视觉分析 JSON（支持自动剥离 ```json 代码块并严格校验字段）：</strong></label>
-          <textarea id="analysis-json-input" rows="4" style="width:100%;margin-top:6px;font-family:monospace;font-size:12px;" placeholder='例如：{"character_summary":"...","recommended_pointer_style":"chibi_bold","recommended_motif":"star","palette":{"outline":"#1D2038","chroma_bg":"#00FF00"}}'></textarea>
+          <label for="analysis-json-input" class="muted"><strong data-i18n="s0.analysis_json_label">粘贴 AI 的回复</strong></label>
+          <textarea id="analysis-json-input" rows="3" data-i18n-placeholder="analysis.paste" style="width:100%;margin-top:6px"></textarea>
           <div class="row" style="margin-top:8px;">
             <button class="btn btn-primary" id="btn-import-analysis" onclick="importAnalysisJson()" data-i18n="s0.btn_import_analysis">✅ 校验并导入外部 AI 分析 JSON</button>
-            <span class="muted" id="analysis-feedback"></span>
+            <span class="muted" id="analysis-feedback" role="status"></span>
           </div>
         </div>
       </div>
-      <a class="btn btn-dark hidden" id="btn-hdr-taskpack" href="#" download data-i18n="hdr.task_pack">📦 下载完整任务包 ZIP</a>
     </details>
     </section>
 
@@ -366,34 +371,44 @@
     <section class="card hidden" id="panel-1">
       <h2 data-i18n="s1.title">第 2 步 — 试做 2 个代表造型（2×1 风格试水 · 适配任意生图 AI）</h2>
       <div class="prereq-banner hidden" id="stage1-prereq"><span data-i18n="s1.prereq">⚠️ 请先在第 1 步确认设计方案，再导入 2×1 风格试水图。</span><button class="btn btn-sm" style="margin-left:8px;" onclick="showTab(0)">Stage 0</button></div>
+      <div class="route-hint" id="drawing-needed" hidden>
+        <strong id="drawing-status"></strong>
+        <span id="drawing-next"></span>
+      </div>
     <details class="more" id="pilot-tools"><summary data-i18n="pilot-tools">导入或重做试做图</summary>
-      <p class="muted" data-i18n="s1.desc">复制中文或英文试水提示词 + 下载参考图发给您常用的任意 AI（ChatGPT / Gemini / 即梦 / Midjourney / ComfyUI / 手绘），将产出的 2×1 图拖入或 Ctrl+V 粘贴到下方即可本地抠图、质检并生成实寸预览。</p>
+      <p class="muted" data-i18n="s1.desc">复制试做提示词 + 下载参考图发给您常用的任意 AI（ChatGPT / Gemini / 即梦 / Midjourney / ComfyUI / 手绘），将产出的 2×1 图拖入或 Ctrl+V 粘贴到下方即可本地抠图、质检并生成实寸预览。</p>
 
       <div class="tool-box">
         <div class="row" style="justify-content:space-between;">
           <strong data-i18n="s1.card_heading">🎨 试水图任务卡（2:1 横版，左 #01 普通选择 / 右 #04 忙碌）</strong>
           <div class="row">
-            <div class="lang-tabs">
-              <button class="btn btn-sm active" id="lang-pilot-zh" onclick="setCardLang('pilot','zh')">中文</button>
-              <button class="btn btn-sm" id="lang-pilot-en" onclick="setCardLang('pilot','en')">English</button>
+            <button class="btn btn-sm btn-primary" id="btn-copy-pilot" onclick="copyCard('pilot')" data-i18n="copy.prompt">复制提示词</button>
+            <div class="image-actions"><a class="btn btn-sm" id="dl-ref-1" href="#" download data-i18n="dl.ref">⬇️ 下载参考图</a>
+              <button type="button" class="btn btn-sm copy-picture" onclick="copyPicture(this)" data-i18n="copy.image">复制图片</button>
             </div>
-            <button class="btn btn-sm btn-primary" id="btn-copy-pilot-zh" onclick="copyCard('pilot','zh')" data-i18n="copy.zh">📋 复制中文提示词</button>
-            <button class="btn btn-sm" id="btn-copy-pilot-en" onclick="copyCard('pilot','en')" data-i18n="copy.en">📋 Copy English</button>
-            <a class="btn btn-sm" id="dl-ref-1" href="#" download data-i18n="dl.ref">⬇️ 下载参考图</a>
-            <button class="btn btn-sm" onclick="runPilot()" data-i18n="s1.btn_export_prompt">导出/刷新试水任务文件</button>
+            <button class="btn btn-sm" id="run-pilot" onclick="runPilot()" data-i18n="s1.btn_export_prompt">导出/刷新试水任务文件</button>
           </div>
         </div>
-        <pre class="prompt-box" id="card-pilot-pre">创建或选择项目后自动生成中英文试水提示词...</pre>
+        <div class="pose-grid" id="poses-pilot"></div>
+        <p class="muted pose-tip" data-i18n="poses.tip">选择会同步到本页的提示词和任务包，不会改变已有图片。</p>
+        <details id="pilot-prompt-text"><summary data-i18n="prompt-preview">查看完整提示词</summary>
+          <pre class="prompt-box" id="card-pilot-pre"></pre>
+        </details>
       </div>
 
       <div class="dropzone" id="dz-pilot" onclick="document.getElementById('pilot-upload').click()">
         <strong data-i18n="s1.dz_title">⬆️ 拖拽 2×1 试水图到此处、点击选择文件，或按 Ctrl+V 直接粘贴剪贴板图片</strong>
         <span class="muted" data-i18n="s1.dz_sub">导入时自动执行格式校验、本地抠图与生图质量检查</span>
       </div>
-      <input type="file" id="pilot-upload" accept="image/*" class="hidden" onchange="uploadPilotFile(this.files[0])" />
+      <input type="file" id="pilot-upload" accept="image/*" class="hidden" onchange="uploadPilotFile(this.files[0]); this.value=''" />
 
         <button class="btn hidden" id="btn-rb-planned" onclick="rollbackTo('planned')" data-i18n="s1.btn_rb_planned">回退到设计方案阶段</button>
     </details>
+      <p class="route-hint" id="pilot-route" hidden></p>
+      <label class="reuse-choice" id="show-old-pilot" hidden>
+        <input type="checkbox" onchange="syncArtworkPath()"> <span data-i18n="view-quick">查看原图快做版</span>
+      </label>
+      <div id="pilot-review">
       <div id="pilot-qa-box"></div>
       <div id="pilot-preview-area"></div>
       <div class="row" style="margin-top:10px;">
@@ -404,37 +419,48 @@
         <span data-i18n="s1.bottom_hint">👆 检查完 48/64px 浅深桌面实寸与抠图无绿边后，可直接在此确认进入下一阶段：</span>
         <button class="btn btn-primary" onclick="approveGate('pilot_approved', 2)" data-i18n="s1.bottom_cta">✅ 试做效果满意，确认进入第 3 步</button>
       </div>
+      </div>
     </section>
 
     <!-- STAGE 2 -->
     <section class="card hidden" id="panel-2">
       <h2 data-i18n="s2.title">第 3 步 — 生成与检查 17 态静态素材（三批六宫格 / 直接导入 17 张 / 单态返修）</h2>
       <div class="prereq-banner hidden" id="stage2-prereq"><span data-i18n="s2.prereq">⚠️ 请先在第 2 步导入试水图并确认试做效果，再进入 17 态静态制作。</span><button class="btn btn-sm" style="margin-left:8px;" onclick="showTab(1)">Stage 1</button></div>
+      <div class="route-hint" id="static-route" hidden>
+        <span id="static-route-text"></span>
+        <button class="btn btn-sm" onclick="openDrawingTools()" data-i18n="redraw">想换动作？去重新试做</button>
+      </div>
+      <p id="sheet-progress" class="route-hint" role="status" hidden></p>
     <details class="more" id="static-tools"><summary data-i18n="static-tools">导入拼图或 17 张素材</summary>
-      <!-- Bilingual 3x2 Batch Task Cards -->
       <div class="tool-box" style="margin-top:0;">
         <div class="row" style="justify-content:space-between;">
           <div class="row">
-            <strong data-i18n="s2.card_heading">🧩 三批 3×2 六宫格任务卡：</strong>
-            <select id="sheet-key-sel" onchange="renderSelectedSheetCard()">
-              <option value="sheet1">01–06</option>
-              <option value="sheet2">07–12</option>
-              <option value="sheet3">13–17 + 01</option>
+            <label for="sheet-layout" data-i18n="s2.card_heading">绘制方式</label>
+            <select id="sheet-layout" onchange="changeSheetLayout()">
+              <option value="full" data-i18n="sheets.full">一次画 15 个 · 5×3</option>
+              <option value="split" data-i18n="sheets.split">分两次画 · 9 + 6</option>
+              <option value="classic" data-i18n="sheets.classic">全套重画 · 三张六宫格</option>
             </select>
+            <select id="sheet-key-sel" onchange="renderSelectedSheetCard()"></select>
           </div>
           <div class="row">
-            <div class="lang-tabs">
-              <button class="btn btn-sm active" id="lang-sheet-zh" onclick="setCardLang('sheet','zh')">中文</button>
-              <button class="btn btn-sm" id="lang-sheet-en" onclick="setCardLang('sheet','en')">English</button>
+            <button class="btn btn-sm btn-primary" id="btn-copy-sheet" onclick="copyCard('sheet')" data-i18n="copy.prompt">复制提示词</button>
+            <div class="image-actions"><a class="btn btn-sm" id="dl-ref-2" href="#" download data-i18n="dl.ref">⬇️ 参考图</a>
+              <button type="button" class="btn btn-sm copy-picture" onclick="copyPicture(this)" data-i18n="copy.image">复制图片</button>
             </div>
-            <button class="btn btn-sm btn-primary" id="btn-copy-sheet-zh" onclick="copyCard('sheet','zh')" data-i18n="copy.zh">📋 复制当前批次中文</button>
-            <button class="btn btn-sm" id="btn-copy-sheet-en" onclick="copyCard('sheet','en')" data-i18n="copy.en">📋 Copy English</button>
-            <a class="btn btn-sm" id="dl-ref-2" href="#" download data-i18n="dl.ref">⬇️ 参考图</a>
-            <a class="btn btn-sm" id="dl-anc-2" href="#" download data-i18n="dl.anchor">⬇️ 锚点图</a>
-            <a class="btn btn-sm btn-dark" id="dl-pack-2" href="#" download data-i18n="dl.pack">📦 导出任务包 ZIP</a>
+            <div class="image-actions"><a class="btn btn-sm" id="dl-anc-2" href="#" download data-i18n="dl.anchor">⬇️ 锚点图</a>
+              <button type="button" class="btn btn-sm copy-picture" onclick="copyPicture(this)" data-i18n="copy.image">复制图片</button>
+            </div>
           </div>
         </div>
-        <pre class="prompt-box" id="card-sheet-pre">选择项目后查看当前批次中英文六宫格提示词...</pre>
+        <p id="sheet-guide" class="muted"></p>
+        <details id="sheet-pose-options"><summary data-i18n="sheets.poses">查看或调整每个动作</summary>
+          <div class="pose-grid" id="poses-sheet"></div>
+          <p class="muted pose-tip" data-i18n="poses.tip"></p>
+        </details>
+        <details id="sheet-prompt-text"><summary data-i18n="prompt-preview">查看完整提示词</summary>
+          <pre class="prompt-box" id="card-sheet-pre"></pre>
+        </details>
       </div>
 
       <div class="grid2" style="margin-top:10px;">
@@ -443,18 +469,25 @@
             <strong id="dz-sheet-label">⬆️ 导入 sheet1（形态 01–06）六宫格图（拖拽 / 点击 / Ctrl+V 粘贴）</strong>
             <span class="muted" data-i18n="s0.dz_sub"></span>
           </div>
-          <input type="file" id="sheet-upload" accept="image/*" class="hidden" onchange="uploadStaticSheetFile(this.files[0])" />
+          <input type="file" id="sheet-upload" accept="image/*" class="hidden" onchange="uploadStaticSheetFile(this.files[0]); this.value=''" />
         </div>
         <div>
           <div class="dropzone" id="dz-batch17" onclick="document.getElementById('batch17-upload').click()">
             <strong data-i18n="s2.batch17_title">📂 已有 17 态表情素材？直接多选或拖入 17 张图片一键导入</strong>
             <span class="muted" data-i18n="s2.batch17_sub">支持按 01_Normal.png / Normal.png 命名匹配或按文件名顺序映射，全部校验</span>
           </div>
-          <input type="file" id="batch17-upload" accept="image/*" multiple class="hidden" onchange="uploadBatch17Files(this.files)" />
+          <input type="file" id="batch17-upload" accept="image/*" multiple class="hidden" onchange="uploadBatch17Files(this.files); this.value=''" />
         </div>
       </div>
     </details>
       <div id="static-qa-box"></div>
+      <label class="reuse-choice" id="show-old-static" hidden>
+        <input type="checkbox" onchange="syncArtworkPath()"> <span data-i18n="view-quick">查看原图快做版</span>
+      </label>
+      <label class="reuse-choice" id="reuse-unfilled" hidden>
+        <input type="checkbox" onchange="syncArtworkPath()"> <span data-i18n="reuse-unfilled">未导入的动作沿用旧图</span>
+      </label>
+      <div id="static-review">
       <div id="static-preview-area"></div>
       <div class="row" style="margin:10px 0;">
         <button class="btn btn-primary" id="btn-build-static" onclick="buildStaticAsync(false)" data-i18n="s2.btn_build">增量构建静态 17 态</button>
@@ -463,14 +496,13 @@
         <span class="muted" id="gate3-hint"></span>
       </div>
 
-      <div id="static-qa-box"></div>
-      <div id="static-preview-area"></div>
       <div class="bottom-gate-bar hidden" id="static-bottom-gate">
         <span data-i18n="static-hint">检查小尺寸下的清晰度</span>
         <div class="row">
           <button class="btn btn-primary" onclick="approveGate('static_approved', 3)" data-i18n="s2.btn_gate3">✅ 确认静态全套（通过 Gate 3 → 扩展动效）</button>
           <button class="btn" onclick="approveGate('static_approved', 4, 'static')" data-i18n="s2.btn_gate3_static">仅静态版 → 打包</button>
         </div>
+      </div>
       </div>
     <details class="more" id="adjust"><summary data-i18n="adjust">调整单个指针</summary>
         <button class="btn" id="btn-build-static-force" onclick="buildStaticAsync(true)" data-i18n="s2.btn_build_force">强制全量重渲</button>
@@ -479,23 +511,18 @@
       <!-- Targeted Single-State Rework & Local QA Drawer (positioned right above the 17-state cards so it opens in-view!) -->
       <div class="tool-box hidden" id="rework-drawer" style="margin-top:8px;margin-bottom:12px;">
         <div class="row" style="justify-content:space-between;">
-          <strong id="rework-drawer-title">🔧 单态质检与定向返修任务卡</strong>
+          <strong id="rework-drawer-title" data-i18n="s2.rework_title">🔧 单态质检与定向返修任务卡</strong>
           <div class="row">
-            <div class="lang-tabs">
-              <button class="btn btn-sm active" id="lang-rework-zh" onclick="setCardLang('rework','zh')">中文</button>
-              <button class="btn btn-sm" id="lang-rework-en" onclick="setCardLang('rework','en')">English</button>
-            </div>
-            <button class="btn btn-sm btn-primary" id="btn-copy-rework-zh" onclick="copyCard('rework','zh')">📋 复制定向返修中文</button>
-            <button class="btn btn-sm" id="btn-copy-rework-en" onclick="copyCard('rework','en')">📋 Copy Rework EN</button>
-            <button class="btn btn-sm" onclick="document.getElementById('rework-drawer').classList.add('hidden')">收起</button>
+            <button class="btn btn-sm btn-primary" id="btn-copy-rework" onclick="copyCard('rework')" data-i18n="copy.prompt">复制提示词</button>
+            <button class="btn btn-sm" onclick="document.getElementById('rework-drawer').classList.add('hidden')" data-i18n="s2.rework_close">收起</button>
           </div>
         </div>
         <div id="rework-qa-detail"></div>
         <div class="row" style="margin-top:8px;align-items:flex-end;">
-          <textarea id="rework-user-feedback" rows="2" placeholder="补充您的修改意见（如：眼睛再大一点、把漂浮雪花换成怀抱雪莲晶球）" style="flex:1;min-width:260px;"></textarea>
+          <textarea id="rework-user-feedback" rows="2" data-i18n-placeholder="s2.rework_ph" placeholder="补充修改意见（例如：眼睛再大一点、手里换成小星星饰品）" style="flex:1;min-width:260px;"></textarea>
           <div class="row">
-            <button class="btn btn-sm" onclick="refreshReworkCard(true)">刷新定向返修提示词</button>
-            <button class="btn btn-sm btn-primary" onclick="triggerRework(REWORK_CARD_STATE)">⬆️ 上传替换该态图片</button>
+            <button class="btn btn-sm" onclick="refreshReworkCard(true)" data-i18n="s2.rework_refresh">刷新定向返修提示词</button>
+            <button class="btn btn-sm btn-primary" onclick="triggerRework(REWORK_CARD_STATE)" data-i18n="s2.rework_upload">⬆️ 上传替换该态图片</button>
           </div>
         </div>
         <pre class="prompt-box" id="card-rework-pre"></pre>
@@ -509,6 +536,36 @@
     <section class="card hidden" id="panel-3">
       <h2 data-i18n="s3.title">第 4 步 — 24 帧二维程序化角色动画（Live2D-style）、眼部标注与可选增强 B 帧</h2>
       <div class="prereq-banner hidden" id="stage3-prereq">⚠️ <span data-i18n="s3.prereq">请先在第 3 步构建并确认静态 17 态效果，再生成 24 帧角色动画。</span><button class="btn btn-sm" style="margin-left:8px;" onclick="showTab(2)">Stage 2</button></div>
+      <section id="motion-editor" hidden>
+        <div class="motion-stage">
+          <img id="motion-trial" width="192" height="192" alt="" hidden>
+          <span id="motion-message" role="status"></span>
+        </div>
+        <fieldset id="motion-fields">
+          <div class="motion-pickers">
+            <label><span data-i18n="move.state">选择指针</span>
+              <select id="motion-state" onchange="showMotionState()"></select>
+            </label>
+            <label><span data-i18n="move.type">人物动作</span>
+              <select id="motion-kind" onchange="editMotion()"></select>
+            </label>
+            <label><span data-i18n="move.effect">装饰</span>
+              <select id="motion-effect" onchange="editMotion()"></select>
+            </label>
+          </div>
+          <label class="motion-level"><span data-i18n="move.strength">动作幅度</span>
+            <input type="range" min="0" max="150" step="1" id="motion-strength" oninput="editMotion()">
+            <output id="motion-percent" for="motion-strength"></output>
+          </label>
+          <div class="row motion-switches">
+            <label><input type="checkbox" id="motion-lag" onchange="editMotion()"> <span data-i18n="move.lag">发梢跟随</span></label>
+            <label><input type="checkbox" id="motion-blink" onchange="editMotion()"> <span data-i18n="move.blink">眨眼</span></label>
+            <label id="motion-alt-label"><input type="checkbox" id="motion-alt" onchange="editMotion()"> <span data-i18n="move.alt">使用第二张动作图</span></label>
+            <button class="btn btn-sm" type="button" id="motion-reset" onclick="resetMotion()" data-i18n="move.reset">撤销这项调整</button>
+          </div>
+          <p class="muted" id="motion-note"></p>
+        </fieldset>
+      </section>
       <div id="anim-preview-area"></div>
       <div class="row" style="margin-bottom:10px;">
         <button class="btn btn-primary" id="btn-animate-inc" onclick="buildAnimatedAsync(false)" data-i18n="s3.btn_animate">增量生成 24 帧动画（后台进度+可取消）</button>
@@ -516,7 +573,7 @@
         <a id="open-preview-html" class="btn hidden" target="_blank" data-i18n="s3.open_preview">打开独立交互测试页 (preview.html)</a>
         <span class="muted" id="gate4-hint"></span>
       </div>
-    <details class="more" id="motion"><summary data-i18n="motion">调整动画与眨眼</summary>
+    <details class="more" id="motion"><summary data-i18n="motion">眼睛位置与第二张动作图</summary>
         <button class="btn" id="btn-animate-force" onclick="buildAnimatedAsync(true)" data-i18n="s3.btn_animate_force">强制全量重渲动画</button>
         <button class="btn hidden" id="btn-rb-static" onclick="rollbackTo('static_approved')" data-i18n="s3.btn_rb_static">回退到静态确认阶段</button>
         <button class="btn btn-sm" onclick="togglePreviewBackdrop('anim-cards')" data-i18n="s2.bg_toggle">🌓 切换预览浅/深底色</button>
@@ -536,8 +593,8 @@
               </div>
               <div class="row" style="margin-bottom:8px;">
                 <select id="eye-which-sel">
-                  <option value="0">L (Left Eye)</option>
-                  <option value="1">R (Right Eye)</option>
+                  <option value="0" data-i18n="s3.eye_left">左眼 (L)</option>
+                  <option value="1" data-i18n="s3.eye_right">右眼 (R)</option>
                 </select>
                 <label class="muted">R=<strong id="eye-r-val">10</strong>px</label>
                 <input type="range" id="eye-radius" min="4" max="28" value="10" style="width:90px;" oninput="document.getElementById('eye-r-val').textContent=this.value;redrawEyeCanvas();" />
@@ -558,18 +615,17 @@
             <span class="pill" id="bframe-count-pill">B-frames: 0</span>
           </div>
           <div class="row" style="margin-bottom:6px;">
-            <label class="muted">State:</label>
+            <label class="muted" data-i18n="s3.bframe_state">形态:</label>
             <select id="bframe-state-sel" onchange="loadTaskCards()"></select>
-            <a class="btn btn-sm hidden" id="dl-frame-a" download>Frame A</a>
-            <button class="btn btn-sm btn-primary" id="btn-copy-bframe-zh" onclick="copyCard('bframe','zh')" data-i18n="copy.zh">📋 复制中文</button>
-            <button class="btn btn-sm" id="btn-copy-bframe-en" onclick="copyCard('bframe','en')" data-i18n="copy.en">📋 Copy EN</button>
+            <a class="btn btn-sm hidden" id="dl-frame-a" download data-i18n="s3.bframe_frame_a">下载 A 帧</a>
+            <button class="btn btn-sm btn-primary" id="btn-copy-bframe" onclick="copyCard('bframe')" data-i18n="copy.prompt">复制提示词</button>
           </div>
           <pre class="prompt-box" id="card-bframe-pre" style="max-height:110px;">...</pre>
           <div class="dropzone" id="dz-bframe" onclick="document.getElementById('bframe-upload').click()">
             <strong data-i18n="s3.bframe_dz_title">⬆️ 拖拽 / 点击 / Ctrl+V 导入该形态的 B 帧图片</strong>
             <span class="muted" data-i18n="s3.bframe_dz_sub">导入后点击「增量生成 24 帧动画」自动在中段帧自然切换</span>
           </div>
-          <input type="file" id="bframe-upload" accept="image/*" class="hidden" onchange="uploadBFrameFile(this.files[0])" />
+          <input type="file" id="bframe-upload" accept="image/*" class="hidden" onchange="uploadBFrameFile(this.files[0]); this.value=''" />
           <div id="bframe-qa-box"></div>
         </div>
       </div>
@@ -660,7 +716,11 @@
 
   <!-- Hidden file input for single-state rework -->
   <input type="file" id="rework-file" accept="image/*" class="hidden" onchange="submitSingleRework()" />
-  <div id="toast" onclick="this.style.display='none'" title="点击关闭提示"></div>
+  <dialog id="image-check" aria-labelledby="check-message" oncancel="event.preventDefault()">
+    <span class="check-spinner" aria-hidden="true"></span>
+    <span id="check-message" role="status"></span>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite" onclick="this.style.display='none'" title="点击关闭提示"></div>
 
   <script>
     let META = null;
@@ -684,24 +744,20 @@
       if (el) el.classList.toggle("preview-backdrop-dark");
     }
 
-    const CARD_LANG = { analysis: "zh", pilot: "zh", sheet: "zh", rework: "zh", bframe: "zh" };
     let EYE_IMG = null, EYE_AUTO = [], EYE_OVERRIDE = [];
 
     const MOTION_CN = {
-      idle_breathe: "自然呼吸", curious_tilt: "歪头好奇", work_bob: "轻晃忙碌", busy_wiggle: "急促晃动",
-      peer_lean: "探头细看", calm_read: "安静阅读", write_stroke: "提笔书写", no_shake: "摇头摆手",
-      vertical_stretch: "上下伸展", wind_wave: "随风轻摆", diag_shiver: "轻微颤动", serene_rest: "宁静休憩",
-      carry_waddle: "小步搬运", cheer_bounce: "开心跳跃", warm_sway: "温柔摇曳", pin_hop: "轻跳定位", eat_scoop: "灵动互动",
+      idle_breathe: "自然呼吸", rest: "安静微动", nod: "轻轻点头", curious_tilt: "歪头思考", work_bob: "专心忙碌", busy_wiggle: "慌张左右看",
+      peer_lean: "凑近观察", calm_read: "低头阅读", write_stroke: "小幅书写", no_shake: "摇头拒绝",
+      vertical_stretch: "上下伸展", wind_wave: "左右拉伸", diagonal_left: "向左上伸展", diagonal_right: "向右上伸展",
+      diag_shiver: "轻微颤动", serene_rest: "宁静休憩", bow: "鞠躬致意", settle: "蓄力回弹", still: "身体不动",
+      carry_waddle: "负重小步", cheer_bounce: "开心回弹", warm_sway: "左右轻摆", pin_hop: "俯身轻点", eat_scoop: "小口品尝",
     };
     const PARTICLE_CN = {
       none: "无粒子", sparkle: "星光闪烁", steam: "热气升腾", droplet: "水滴/汗滴",
       fall_item: "飘落饰物", wind_ribbon: "清风飘带", lens_glint: "镜片高光", cross_pop: "警示叉号", beacon_ring: "定位光环",
     };
-    const SHEET_LABELS = {
-      sheet1: "01–06",
-      sheet2: "07–12",
-      sheet3: "13–17 + 01",
-    };
+    const SHEET_GROUPS = {full:["rest15"], split:["rest9", "rest6"], classic:["sheet1","sheet2","sheet3"]};
 
     function toast(msg, isErr=false) {
       const el = document.getElementById("toast");
@@ -766,8 +822,8 @@
       });
     }
 
-    async function copyTextSafe(text, label) {
-      if (!text) return toast("暂无可复制的提示词，请先创建或选择项目", true);
+    async function copyTextSafe(text, button) {
+      if (!text) return toast(L("请先选择作品","Select a project first"), true);
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           await navigator.clipboard.writeText(text);
@@ -775,13 +831,14 @@
           const ta = document.createElement("textarea");
           ta.value = text;
           document.body.appendChild(ta);
-          ta.select();
-          document.execCommand("copy");
-          document.body.removeChild(ta);
+          try {
+            ta.select();
+            if (!document.execCommand("copy")) throw new Error("Copy denied");
+          } finally { ta.remove(); }
         }
-        toast(`已复制「${label}」到剪贴板！可直接粘贴发给任意 AI。`);
+        copied(button, L("提示词已复制", "Prompt copied."));
       } catch (e) {
-        toast(`复制失败，请手动选中文本框复制：${e.message}`, true);
+        toast(L("请手动选中提示词复制。", "Select the prompt and copy it manually."), true);
       }
     }
 
@@ -819,10 +876,10 @@
           if (!file) continue;
           e.preventDefault();
           if (ACTIVE_TAB === 0 && !CURRENT) onSourceFileSelected(file);
-          else if (ACTIVE_TAB === 1) uploadPilotFile(file);
-          else if (ACTIVE_TAB === 2) uploadStaticSheetFile(file);
-          else if (ACTIVE_TAB === 3) uploadBFrameFile(file);
-          else toast("已读取剪贴板图片，请切换到 Stage 0/1/2/3 导入。");
+          else if (ACTIVE_TAB === 1) uploadPilotFile(file, true);
+          else if (ACTIVE_TAB === 2) uploadStaticSheetFile(file, true);
+          else if (ACTIVE_TAB === 3) uploadBFrameFile(file, true);
+          else toast(L("已读取剪贴板图片，请切换到前 4 步导入。", "Clipboard image detected. Switch to Steps 1–4 to import."));
           return;
         }
       }
@@ -926,17 +983,10 @@
       document.getElementById("btn-rb-pilot").classList.toggle("hidden", !(curIdx > stages.indexOf("pilot_approved")));
       document.getElementById("btn-rb-static").classList.toggle("hidden", !(curIdx > stages.indexOf("static_approved")));
 
-      // Update sheet dropdown labels with checkmarks
-      const imported = new Set(STATUS.raw_sheets_imported || []);
-      const sel = document.getElementById("sheet-key-sel");
-      if (sel) {
-        Array.from(sel.options).forEach(opt => {
-          const baseLbl = SHEET_LABELS[opt.value] || opt.value;
-          opt.textContent = imported.has(opt.value) ? `✅ ${baseLbl} · 已导入` : baseLbl;
-        });
-      }
+      refreshSheetMenu();
       renderSelectedSheetCard();
       syncStudio();
+      if (ACTIVE_TAB === 3) initMotionEditor();
     }
 
     // ---------------------------------------------------------
@@ -960,7 +1010,7 @@
         document.getElementById(`panel-${i}`).classList.toggle("hidden", i !== idx);
       }
       if (idx === 2) renderSelectedSheetCard();
-      if (idx === 3 && CURRENT) { loadEyeSummary(); loadEyeAnnotator(); loadTaskCards(); }
+      if (idx === 3 && CURRENT) { initMotionEditor(); loadEyeSummary(); loadEyeAnnotator(); loadTaskCards(); }
       if (idx === 4 && CURRENT) {
         syncPackageModeFromGates();
         loadHotspotPreview();
@@ -970,51 +1020,43 @@
     // ---------------------------------------------------------
     // Bilingual Prompt Cards & Local QA Renderer
     // ---------------------------------------------------------
-    function setCardLang(slot, lang) {
-      CARD_LANG[slot] = lang;
-      const zhBtn = document.getElementById(`lang-${slot}-zh`);
-      const enBtn = document.getElementById(`lang-${slot}-en`);
-      if (zhBtn && enBtn) {
-        zhBtn.classList.toggle("active", lang === "zh");
-        enBtn.classList.toggle("active", lang === "en");
-      }
-      renderAllCards();
-    }
-
     function _getCardObj(slot) {
       if (!CARDS) return null;
       if (slot === "sheet") {
         const sk = document.getElementById("sheet-key-sel").value || "sheet1";
-        return CARDS.sheets && CARDS.sheets[sk];
+        return CARDS.sheets?.[sk] || CARDS.remaining_sheets?.[sk];
       }
       return CARDS[slot] || null;
     }
 
-    function copyCard(slot, lang) {
-      const c = _getCardObj(slot);
-      if (!c) return toast(L("请先创建或选择一个项目","Select a project first"), true);
-      const txt = lang === "en" ? c.prompt_en : c.prompt_zh;
-      copyTextSafe(txt, `${c.title_zh} (${lang.toUpperCase()})`);
+    function copyCard(slot) {
+      const card = _getCardObj(slot);
+      if (!card) return toast(L("请先选择作品", "Select a project first"), true);
+      copyTextSafe(L(card.prompt_zh, card.prompt_en), byId("btn-copy-" + slot));
     }
 
     function renderSelectedSheetCard() {
       const sk = document.getElementById("sheet-key-sel").value || "sheet1";
-      const lbl = SHEET_LABELS[sk] || sk;
-      document.getElementById("dz-sheet-label").textContent = L("导入六宫格 · ", "Import 3×2 sheet · ") + lbl;
+      const spec = sheetSpec(sk);
+      const shape = spec.cols + "×" + spec.rows;
+      const ratio = spec.cols === spec.rows ? "1:1" : spec.cols + ":" + spec.rows;
+      byId("dz-sheet-label").textContent = L("导入 " + shape + " 拼图 · " + ratio, "Import " + shape + " sheet · " + ratio);
+      const classic = byId("sheet-layout").value === "classic";
+      byId("sheet-guide").textContent = (classic
+        ? L("三张拼图重画全套，最后一格画眨眼。", "Redraw all poses in three sheets, ending with a blink. ")
+        : L("保留试做中的普通和忙碌动作。", "Keep the two approved pilot poses. ")) +
+        L("把提示词、参考图和试做图发给绘图 AI。这张画 " + spec.cols + " 列 × " + spec.rows + " 行，建议 " + spec.cols*512 + "×" + spec.rows*512 + " 像素。",
+          "Send the prompt, reference and pilot to your image AI. Use " + spec.cols + " columns × " + spec.rows + " rows, ideally " + spec.cols*512 + "×" + spec.rows*512 + " px.");
       renderAllCards();
     }
 
     function renderAllCards() {
       if (!CARDS) return;
-      const setPre = (id, obj, lang) => {
-        const el = document.getElementById(id);
-        if (el && obj) el.textContent = lang === "en" ? obj.prompt_en : obj.prompt_zh;
-      };
-      setPre("card-analysis-pre", CARDS.analysis, CARD_LANG.analysis);
-      setPre("card-pilot-pre", CARDS.pilot, CARD_LANG.pilot);
-      setPre("card-sheet-pre", _getCardObj("sheet"), CARD_LANG.sheet);
-      setPre("card-rework-pre", CARDS.rework, CARD_LANG.rework);
-      setPre("card-bframe-pre", CARDS.bframe, CARD_LANG.bframe);
+      renderPoseChoices();
+      for (const slot of ["analysis", "pilot", "sheet", "rework", "bframe"]) {
+        const card = _getCardObj(slot);
+        byId("card-" + slot + "-pre").textContent = card ? L(card.prompt_zh, card.prompt_en) : "";
+      }
     }
 
     async function loadTaskCards() {
@@ -1023,24 +1065,31 @@
       const fb = document.getElementById("rework-user-feedback") ? document.getElementById("rework-user-feedback").value.trim() : "";
       const url = `/api/projects/${encodeURIComponent(CURRENT)}/task-cards?rework_state=${encodeURIComponent(REWORK_CARD_STATE)}&bframe_state=${encodeURIComponent(bSt)}&feedback=${encodeURIComponent(fb)}`;
       const project = CURRENT;
-      const cards = await api(url);
-      if (CURRENT !== project || bSt !== document.getElementById("bframe-state-sel").value) return;
+      const request = ++cardRequest;
+      const query = poseQuery();
+      let cards;
+      setCardsLoading(true);
+      try {
+        cards = await api(url + (query ? "&" + query : ""));
+      } finally {
+        if (request === cardRequest) setCardsLoading(false);
+      }
+      if (request !== cardRequest || CURRENT !== project || bSt !== document.getElementById("bframe-state-sel").value) return;
       CARDS = cards;
-      if (REJECTED_CARD) CARDS.rework = REJECTED_CARD;
-      renderAllCards();
+      refreshSheetMenu();
+      renderSelectedSheetCard();
+      if (REJECTED_CARD) { CARDS.rework = REJECTED_CARD; renderAllCards(); }
 
       const enc = encodeURIComponent(CURRENT);
       const frameA = document.getElementById("dl-frame-a");
       const framePath = CARDS.bframe.attachments[0];
       frameA.classList.toggle("hidden", !STATUS.static_files.includes(framePath.split("/").pop()));
       frameA.href = `/files/${enc}/${framePath}`;
-      const packUrl = `/api/projects/${enc}/task-pack.zip`;
+      const pack = byId("btn-hdr-taskpack");
+      pack.href = "/api/projects/" + enc + "/task-pack.zip?lang=" + L("zh","en") + (query ? "&" + query : "");
+      pack.classList.remove("hidden");
       const refUrl = `/api/projects/${enc}/download/reference`;
       const ancUrl = `/api/projects/${enc}/download/anchor`;
-      ["btn-hdr-taskpack", "dl-pack-0", "dl-pack-2"].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) { el.href = packUrl; el.classList.remove("hidden"); }
-      });
       ["dl-ref-0", "dl-ref-1", "dl-ref-2"].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.href = refUrl;
@@ -1048,7 +1097,7 @@
       const ancEl = document.getElementById("dl-anc-2");
       if (ancEl) {
         ancEl.href = ancUrl;
-        ancEl.classList.toggle("hidden", !(CARDS.references && CARDS.references.style_anchor_exists));
+        ancEl.parentElement.classList.toggle("hidden", !(CARDS.references && CARDS.references.style_anchor_exists));
       }
     }
 
@@ -1061,19 +1110,21 @@
       const issueHtml = (qa.issues && qa.issues.length)
         ? `<ul>${qa.issues.map(it => `<li>${escapeHtml(L(it.title_zh + " · " + it.detail_zh, it.fix_hint_en || it.code))}</li>`).join("")}</ul>`
         : "";
-      const reworkBtns = (qa.rework_prompt_zh)
-        ? `<div class="row" style="margin-top:8px;">
-            <button class="btn btn-sm btn-primary" onclick='copyTextSafe(${escapeHtml(JSON.stringify(qa.rework_prompt_zh))}, "质检定向返修中文提示词")'>📋 复制定向返修中文</button>
-            <button class="btn btn-sm" onclick='copyTextSafe(${escapeHtml(JSON.stringify(qa.rework_prompt_en))}, "QA Targeted Rework EN")'>📋 Copy QA Rework EN</button>
-           </div>`
-        : "";
+      const repair = L(qa.rework_prompt_zh, qa.rework_prompt_en);
       box.innerHTML = `<div class="qa-box ${escapeHtml(qa.grade)}">
         <div class="row" style="justify-content:space-between;">
           <strong>${gradeTxt} · ${qa.score}/100</strong>
           <span class="muted">${qa.metrics.width} × ${qa.metrics.height} px</span>
         </div>
-        ${issueHtml}${reworkBtns}
+        ${issueHtml}
       </div>`;
+      if (repair) {
+        const btn = document.createElement("button");
+        btn.className = "btn btn-sm btn-primary";
+        btn.textContent = L("复制返修提示词", "Copy repair prompt");
+        btn.onclick = () => copyTextSafe(L(qa.rework_prompt_zh, qa.rework_prompt_en), btn);
+        box.firstElementChild.append(btn);
+      }
     }
 
     // ---------------------------------------------------------
@@ -1172,10 +1223,10 @@
 
     function renderMeta() {
       const sel = document.getElementById("project-select");
-      sel.innerHTML = `<option value="">${escapeHtml(CS_I18N.t("hdr.select_project", { count: META.projects.length }))}</option>` +
+      sel.innerHTML = `<option value="" selected disabled hidden>${escapeHtml(CS_I18N.t("hdr.select_project", { count: META.projects.length }))}</option>` +
         META.projects.map(p => `<option value="${escapeHtml(p.project_name)}">${escapeHtml(p.display_title)}</option>`).join("");
       if (CURRENT) sel.value = CURRENT;
-      sel.disabled = !META.projects.length;
+      sel.disabled = !META.projects.length || (!!CURRENT && META.projects.length === 1);
       sel.parentElement.hidden = !META.projects.length;
 
       const pills = document.getElementById("provider-pills");
@@ -1201,8 +1252,14 @@
       if (!name) return;
       const isNewSelection = (name !== CURRENT);
       if (isNewSelection) {
+        byId("btn-hdr-taskpack").classList.add("hidden");
+        document.querySelectorAll(".pose-grid,.prompt-box").forEach(el => el.replaceChildren());
+        CARDS = null;
+        ++cardRequest;
+        setCardsLoading(true);
         document.getElementById("analysis-json-input").value = "";
-        document.getElementById("analysis-feedback").textContent = "";
+        byId("analysis-feedback").textContent = "";
+        delete byId("analysis-feedback").dataset.result;
         document.getElementById("rework-user-feedback").value = "";
         document.getElementById("rework-drawer").classList.add("hidden");
         REWORK_CARD_STATE = "Normal";
@@ -1211,15 +1268,25 @@
         EYE_SUMMARY = null;
       }
       CURRENT = name;
-      document.getElementById("project-select").value = name;
+      byId("project-select").value = name;
+      byId("project-select").disabled = META.projects.length === 1;
       const status = await api(`/api/projects/${encodeURIComponent(name)}`);
       if (name !== CURRENT) return;
       STATUS = status;
+      if (isNewSelection) { poseChoices = readPoseChoices(); clearMotionDrafts(); }
+      for (const checkbox of document.querySelectorAll(".reuse-choice input")) checkbox.checked = false;
+      if (isNewSelection) byId("pilot-prompt-text").open = false;
+      if (isNewSelection || status.raw_sheets_imported.length) {
+        byId("sheet-layout").value = status.raw_sheets_imported.length
+          ? status.manifest.sheet_layout || "classic" : "full";
+      }
+      if (isNewSelection) {
+        byId("sheet-pose-options").open = false;
+        byId("sheet-prompt-text").open = false;
+      }
+      refreshSheetMenu(true);
       const m = STATUS.manifest;
       document.getElementById("review-plan").classList.toggle("hidden", m.stage === "init" || STATUS.valid_gates.planned);
-      const quick = document.getElementById("quick-resume");
-      quick.classList.toggle("hidden", !m.quick_options?.mode || !["planned", "pilot_approved"].includes(m.stage));
-      quick.textContent = m.stage === "planned" ? L("离线生成试水图","Build pilot") : L("离线补齐并构建 17 态","Build 17 cursors");
       if (isNewSelection) {
         document.getElementById("verify-grid").replaceChildren();
         for (const id of ["pilot-qa-box", "static-qa-box", "bframe-qa-box"]) renderQABox(id, null);
@@ -1242,7 +1309,7 @@
       document.body.classList.add("working");
       if (isNewSelection && opts.autoSwitchTab !== false) {
         // Restore navigation before the optional prompt cards finish loading.
-        showTab(targetTabForStage(m.stage, STATUS.valid_gates, m));
+        showTab(readyForDrawing() ? 1 : targetTabForStage(m.stage, STATUS.valid_gates, m));
         if (ACTIVE_TAB !== 3) await loadTaskCards();
       } else {
         await loadTaskCards();
@@ -1327,7 +1394,7 @@
           <tbody>${m.states.map(st => `<tr>
             <td>${String(st.id).padStart(2,'0')}</td>
             <td><strong>${escapeHtml(CS_I18N.stateLabel(st))}</strong> <span class="muted">(${escapeHtml(st.key)})</span></td>
-            <td>${escapeHtml(L(MOTION_CN[st.motion_preset] || st.motion_preset, st.motion_preset.replaceAll("_"," ")))} · ${escapeHtml(L(PARTICLE_CN[st.particle] || st.particle, st.particle.replaceAll("_"," ")))}${st.blink ? L(" · 眨眼"," · Blink") : ''}</td>
+            <td>${escapeHtml(motionLabel(st))} · ${escapeHtml(L(PARTICLE_CN[st.particle] || st.particle, st.particle.replaceAll("_"," ")))}${st.blink ? L(" · 眨眼"," · Blink") : ''}</td>
             <td>${escapeHtml(st.pose_prompt)}</td>
           </tr>`).join("")}</tbody>
         </table>`;
@@ -1342,7 +1409,7 @@
       const pa = document.getElementById("pilot-preview-area");
       pa.innerHTML = m.pilot_sheet && STATUS.assets.pilot_preview_exists
         ? `<img class="preview-wide" src="${base}/pilot/pilot_preview.png?t=${ts}" />`
-        : `<p class="muted">${L("尚未导入试水图。","Import a pilot sheet to preview it.")}</p>`;
+        : `<p class="muted">${L("请导入画好两个动作的横图。","Import a pilot sheet to preview it.")}</p>`;
       if (STATUS.qa_reports && STATUS.qa_reports.pilot) renderQABox("pilot-qa-box", STATUS.qa_reports.pilot);
 
       // Stage 2 previews + 17 cards
@@ -1392,7 +1459,7 @@
         ? m.states.map(st => `<div class="mini-card">
             <img src="${base}/previews/gifs/${st.key}.gif?t=${ts}" />
             <div style="font-weight:800;font-size:13px">#${String(st.id).padStart(2,'0')} ${escapeHtml(CS_I18N.stateLabel(st))}</div>
-            <div class="muted" style="font-size:11px">${escapeHtml(L(MOTION_CN[st.motion_preset] || st.motion_preset, st.motion_preset.replaceAll("_"," ")))} · ${escapeHtml(L(PARTICLE_CN[st.particle] || st.particle, st.particle.replaceAll("_"," ")))}${blinkRefs.includes(st.key) ? L(" · 闭眼参考"," · Blink reference") : ""}${bfs.includes(st.key) ? L(" · 含B帧"," · Action frame") : ""}</div>
+            <div class="muted" style="font-size:11px">${escapeHtml(motionLabel(st))} · ${escapeHtml(L(PARTICLE_CN[st.particle] || st.particle, st.particle.replaceAll("_"," ")))}${blinkRefs.includes(st.key) ? L(" · 闭眼参考"," · Blink reference") : ""}${bfs.includes(st.key) ? L(" · 含B帧"," · Action frame") : ""}</div>
           </div>`).join("")
         : "";
     }
@@ -1403,20 +1470,31 @@
     async function importAnalysisJson() {
       if (!CURRENT) return toast(L("请先创建或选择一个项目","Select a project first"), true);
       const raw = document.getElementById("analysis-json-input").value.trim();
-      const fb = document.getElementById("analysis-feedback");
-      if (!raw) return toast(L("请粘贴分析结果", "Paste the analysis JSON."), true);
+      if (!raw) return toast(L("请先粘贴 AI 的回复", "Paste the AI reply first."), true);
+      const project = CURRENT;
+      const button = byId("btn-import-analysis");
+      button.disabled = true;
       try {
-        const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/analysis/import`, "POST", { raw });
-        fb.textContent = `✅ 校验通过！已应用字段：${res.applied_fields.join(", ")}`;
-        fb.style.color = "var(--ok)";
-        await loadMeta();
-        await selectProject(CURRENT, { autoSwitchTab: false });
-        toast(L("方案已更新", "Design updated."));
+        await api(`/api/projects/${encodeURIComponent(project)}/analysis/import`, "POST", { raw });
       } catch (e) {
-        fb.textContent = `❌ 校验失败：${e.message}`;
-        fb.style.color = "var(--err)";
-        toast(e.message, true);
+        if (CURRENT === project) {
+          if (e.payload?.validation_error || e.payload?.errors) showAnalysisResult(true);
+          else toast(L("导入失败，请检查工作台连接后重试。", "Could not import. Check the workbench connection and retry."), true);
+        }
+        return;
+      } finally {
+        button.disabled = false;
       }
+      if (project !== CURRENT) return;
+      poseChoices = {};
+      savePoseChoices();
+      byId("analysis-json-input").value = "";
+      await loadMeta();
+      if (project !== CURRENT) return;
+      await selectProject(project, {autoSwitchTab:false});
+      if (project !== CURRENT) return;
+      showAnalysisResult();
+      toast(L("已保存角色设定。下一步请确认设计。", "Character plan saved. Review your design next."));
     }
 
     async function switchCurrentProvider() {
@@ -1457,7 +1535,7 @@
         return;
       }
       try {
-        const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/qa?kind=state&ref=${encodeURIComponent(REWORK_CARD_STATE)}&feedback=${encodeURIComponent(fb)}`);
+        const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/qa?kind=state&${poseQuery()}&ref=${encodeURIComponent(REWORK_CARD_STATE)}&feedback=${encodeURIComponent(fb)}`);
         renderQABox("rework-qa-detail", res.qa_report);
         if (res.rework_card) {
           if (!CARDS) CARDS = {};
@@ -1576,8 +1654,9 @@
       const idx = Number(document.getElementById("eye-which-sel").value) || 0;
       EYE_OVERRIDE[idx] = [x, y, r, r];
       document.getElementById("eye-which-sel").value = idx === 0 ? "1" : "0";
-      document.getElementById("eye-coords-readout").textContent =
-        `自动检测: ${EYE_AUTO.length ? JSON.stringify(EYE_AUTO) : '未检出'} | 手动覆盖(待保存): ${JSON.stringify(EYE_OVERRIDE.filter(Boolean))}`;
+      document.getElementById("eye-coords-readout").textContent = CS_I18N.isZh()
+        ? `自动检测: ${EYE_AUTO.length ? JSON.stringify(EYE_AUTO) : '未检出'} | 手动覆盖(待保存): ${JSON.stringify(EYE_OVERRIDE.filter(Boolean))}`
+        : `Auto: ${EYE_AUTO.length ? JSON.stringify(EYE_AUTO) : 'none'} | Override (unsaved): ${JSON.stringify(EYE_OVERRIDE.filter(Boolean))}`;
       redrawEyeCanvas();
     });
 
@@ -1589,7 +1668,7 @@
       try {
         await api(`/api/projects/${encodeURIComponent(CURRENT)}/plan`, "POST", { eye_overrides: { [stKey]: validEyes } });
         toast(L("标注已保存", "Eye positions saved."));
-        await buildAnimatedAsync(false);
+        await buildAnimatedAsync(false, false);
         await loadEyeSummary();
         await loadEyeAnnotator();
       } catch (e) { toast(e.message, true); }
@@ -1656,7 +1735,7 @@
       IN_FLIGHT.add("init");
       const btn = document.getElementById("btn-init-project");
       if (btn) btn.disabled = true;
-      toast(CS_I18N.isZh() ? "正在本地校验图片、提取色板并生成双语创作任务卡..." : "Validating image locally, extracting palette, and generating bilingual prompt cards...");
+      toast(CS_I18N.isZh() ? "正在本地校验图片、提取色板并生成创作任务卡..." : "Validating image locally, extracting palette, and generating prompt cards...");
       try {
         const b64 = await fileToB64(f);
         const res = await api("/api/projects/init", "POST", {
@@ -1773,12 +1852,13 @@
       if (IN_FLIGHT.size) return;
       IN_FLIGHT.add("approval");
       try {
+        if (stage === "animated_approved" && motionEdits.size) return toast(L("请先生成修改后的动画。", "Build your edited animation first."), true);
         if (stage === "planned" && byId("plan-editor").dataset.dirty && !(await savePlanEdits())) return;
         await api(`/api/projects/${encodeURIComponent(CURRENT)}/approve`, "POST", { stage, confirmed: true });
         await loadMeta();
         await selectProject(CURRENT);
         showTab(nextTab);
-        if (STATUS.manifest.quick_options?.mode && ["planned", "pilot_approved"].includes(stage)) {
+        if (!needsArtwork() && ["planned", "pilot_approved"].includes(stage)) {
           await advanceQuick();
           return;
         }
@@ -1815,6 +1895,8 @@
       }
       try {
         const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/pilot`, "POST", {
+          pose_choices: poseChoices,
+          prompt_language: L("zh","en"),
           confirm_paid: confirmPaid,
           confirm_external_upload: confirmExternalUpload,
           allow_fallback: true,
@@ -1836,6 +1918,7 @@
     function showImportError(err, box) {
       const qa = err.payload?.qa_report;
       if (qa) {
+        if (box === "pilot-qa-box") byId("pilot-review").hidden = false;
         renderQABox(box, qa);
         const card = err.payload.rework_card;
         if (card) {
@@ -1849,12 +1932,13 @@
         }
         document.getElementById(box).scrollIntoView({block: "nearest"});
       }
-      toast(err.message, true);
+      toast(qa ? L("未导入，请检查下方提示。", "Image not imported. Check the details below.") : err.message, true);
     }
 
-    async function uploadPilotFile(f) {
+    async function uploadPilotFile(f, pasted = false) {
       if (!CURRENT) return toast(L("请先选择作品","Select a project first."), true);
       if (!f) return;
+      if (!beginImageCheck(pasted)) return;
       try {
         const b64 = await fileToB64(f);
         const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/pilot`, "POST", { image_b64: b64, filename: f.name || "pilot.png", cols: 2, rows: 1 });
@@ -1863,33 +1947,40 @@
         renderQABox("pilot-qa-box", res.qa_report);
         toast(L("试做图已导入", "Pilot imported."));
       } catch (e) { showImportError(e, "pilot-qa-box"); }
+      finally { endImageCheck(); }
     }
 
-    async function uploadStaticSheetFile(f) {
+    async function uploadStaticSheetFile(f, pasted = false) {
       if (!CURRENT) return toast(L("请先选择作品","Select a project first."), true);
       if (!f) return;
+      const sk = byId("sheet-key-sel").value;
+      const imported = STATUS.raw_sheets_imported;
+      if (!sk || !CARDS) return toast(L("正在准备拼图，请稍后重试。","Loading sheets. Try again in a moment."));
+      if (imported.length && !SHEET_GROUPS[byId("sheet-layout").value].includes(imported[0])) {
+        const msg = byId("sheet-layout").value === "classic"
+          ? L("将改用三张六宫格重画全套。已导入的批次进度会重新计算，继续吗？", "Switch to three sheets and restart batch progress?")
+          : L("将沿用试做图的两个动作，用新拼图替换对应动作，并重新计算批次进度。继续吗？", "Reuse both pilot poses, replace the matching poses and restart batch progress?");
+        if (!confirm(msg)) return;
+      } else if (imported.includes(sk) && !confirm(L("这批动作已导入，确定替换吗？", "Replace this imported batch?"))) return;
+      if (!beginImageCheck(pasted)) return;
       try {
         const b64 = await fileToB64(f);
-        const sel = document.getElementById("sheet-key-sel");
-        const sk = sel.value;
-        const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/static-import`, "POST", { sheet_key: sk, image_b64: b64, filename: f.name || `${sk}.png` });
-        // Auto-advance batch selector sheet1 -> sheet2 -> sheet3 to prevent accidental overwrite!
-        const nextSheet = sk === "sheet1" ? "sheet2" : (sk === "sheet2" ? "sheet3" : "sheet3");
-        sel.value = nextSheet;
+        const res = await api('/api/projects/' + encodeURIComponent(CURRENT) + '/static-import', "POST", { sheet_key: sk, image_b64: b64, filename: f.name || sk + ".png" });
         await loadMeta();
         await selectProject(CURRENT, { autoSwitchTab: false });
         renderQABox("static-qa-box", res.qa_report);
-        const blinkNote = res.blink_reference ? " + #01 眨眼参考图 (raw/blink_Normal.png)" : "";
-        const nextNote = nextSheet !== sk ? `，已自动切换至下一批 ${nextSheet}` : "";
-        toast(L("拼图已导入", "Sheet imported."));
+        const next = missingSheetKeys()[0];
+        toast(next ? L("已导入，请继续下一张拼图。", "Imported. Continue with the next sheet.") :
+          L("动作图已齐，可以生成静态预览了。", "All poses imported. Build the static preview."));
       } catch (e) { showImportError(e, "static-qa-box"); }
+      finally { endImageCheck(); }
     }
 
     async function uploadBatch17Files(fileList) {
       if (!CURRENT) return toast(L("请先选择作品","Select a project first."), true);
       const files = Array.from(fileList || []);
       if (files.length !== 17) return toast(L("请恰好选择 17 张图片", "Choose exactly 17 images."), true);
-      toast(L("正在导入…", "Importing…"));
+      if (!beginImageCheck(false)) return;
       try {
         const encoded = [];
         for (const f of files) {
@@ -1905,12 +1996,14 @@
         if (needPilot) showTab(1);
         toast(needPilot ? L("请检查试做预览","Review your pilot.") : L("可以生成静态预览了","Ready for static preview."));
       } catch (e) { showImportError(e, "static-qa-box"); }
+      finally { endImageCheck(); }
     }
 
-    async function uploadBFrameFile(f) {
+    async function uploadBFrameFile(f, pasted = false) {
       if (!CURRENT) return toast(L("请先选择作品","Select a project first."), true);
       if (!f) return;
       const stKey = document.getElementById("bframe-state-sel").value || "Busy";
+      if (!beginImageCheck(pasted)) return;
       try {
         const b64 = await fileToB64(f);
         const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/import-bframe`, "POST", {
@@ -1921,6 +2014,7 @@
         renderQABox("bframe-qa-box", res.qa_report);
         toast(L("已导入，请重新生成动画", "Frame imported. Rebuild animation."));
       } catch (e) { showImportError(e, "bframe-qa-box"); }
+      finally { endImageCheck(); }
     }
 
     function triggerRework(stateKey) {
@@ -1933,6 +2027,7 @@
     async function submitSingleRework() {
       const f = document.getElementById("rework-file").files[0];
       if (!f || !REWORK_STATE || !CURRENT) return;
+      if (!beginImageCheck(false)) return;
       try {
         const b64 = await fileToB64(f);
         const rres = await api(`/api/projects/${encodeURIComponent(CURRENT)}/replace-state`, "POST", { state: REWORK_STATE, image_b64: b64, filename: f.name });
@@ -1944,6 +2039,7 @@
         renderQABox("static-qa-box", rres.qa_report);
         toast(L("替换完成", "Image replaced."));
       } catch (e) { showImportError(e, "static-qa-box"); }
+      finally { endImageCheck(); }
     }
 
     async function buildStaticAsync(force) {
@@ -1957,15 +2053,27 @@
       } catch (e) { toast(e.message, true); }
     }
 
-    async function buildAnimatedAsync(force) {
+    async function buildAnimatedAsync(force, commitMotion = true) {
       if (!CURRENT) return toast(L("请先选择项目","Choose a project first"), true);
+      if (IN_FLIGHT.size || ACTIVE_JOB_ID) return;
+      byId("motion-fields").disabled = true;
+      IN_FLIGHT.add("motion-save");
       try {
+        if (commitMotion && motionEdits.size) {
+          await api("/api/projects/" + encodeURIComponent(CURRENT) + "/plan", "POST", {motion_changes:Object.fromEntries(motionEdits)});
+          motionEdits.clear();
+          await selectProject(CURRENT, {autoSwitchTab:false});
+        }
         await runAsyncJob({ kind: "animate", project_name: CURRENT, force }, L("生成动画", "Rendering animation"), async (res) => {
           await loadMeta();
           await selectProject(CURRENT);
           toast(L("动画已生成", "Animation ready."));
         });
       } catch (e) { toast(e.message, true); }
+      finally {
+        IN_FLIGHT.delete("motion-save");
+        byId("motion-fields").disabled = false;
+      }
     }
 
     async function runPackageAsync(force) {
@@ -2154,6 +2262,8 @@
 
     window.addEventListener("cs-lang-changed", () => {
       syncLanguage();
+      if (byId("analysis-feedback").dataset.result) showAnalysisResult(byId("analysis-feedback").dataset.result === "error");
+      renderAllCards();
       if (META) renderMeta();
       if (CURRENT && STATUS) {
         const m = STATUS.manifest;
@@ -2185,7 +2295,15 @@
       }
     });
 
-    CS_I18N.loadLocales().then(() => { syncLanguage(); loadMeta(); });
+    CS_I18N.loadLocales().then(async () => {
+      syncLanguage();
+      await loadMeta();
+      const name = new URLSearchParams(location.hash.slice(1)).get("project");
+      if (!CURRENT && name && META.projects.some(p => p.project_name === name)) {
+        history.replaceState(null, "", location.pathname + location.search);
+        await selectProject(name);
+      }
+    });
   </script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 """
 Generate 100% original, open-source-safe Cursor Studio brand visuals, 3 distinct demo mascots,
-real software-rendered showcase figures, and the RC7 Demo Themes archive.
+real software-rendered showcase figures, and the RC8 Demo Themes archive.
 
 - Zero paid API calls, zero external downloads, zero private user images.
 - All outputs are deterministic, reproducible local renders from actual Cursor Studio pipelines.
@@ -305,8 +305,8 @@ def _build_full_demo_project(svc: StudioService, name: str, mascot_key: str) -> 
 def generate_showcase_assets_and_demo_themes(mascots: Dict[str, Path]) -> None:
     docs_assets = REPO_ROOT / "docs" / "assets"
     docs_assets.mkdir(parents=True, exist_ok=True)
-    rc7_dir = REPO_ROOT / "dist" / "rc7"
-    rc7_dir.mkdir(parents=True, exist_ok=True)
+    rc8_dir = REPO_ROOT / "dist" / "rc8"
+    rc8_dir.mkdir(parents=True, exist_ok=True)
 
     f_h1 = _load_font(44, bold=True)
     f_h2 = _load_font(24, bold=True)
@@ -533,8 +533,8 @@ def generate_showcase_assets_and_demo_themes(mascots: Dict[str, Path]) -> None:
             optimize=True,
         )
 
-        # ---- H. Build dist/rc7/Cursor-Studio-v1.0.0rc7-Demo-Themes.zip ----
-        demo_themes_zip = rc7_dir / "Cursor-Studio-v1.0.0rc7-Demo-Themes.zip"
+        # ---- H. Build dist/rc8/Cursor-Studio-v1.0.0rc8-Demo-Themes.zip ----
+        demo_themes_zip = rc8_dir / "Cursor-Studio-v1.0.0rc8-Demo-Themes.zip"
         with zipfile.ZipFile(demo_themes_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=5) as zf:
             for pname in ("sunny_fox", "pixelbot", "misty_leaf"):
                 pack_fn, pack_bytes, _ = svc.build_windows_theme_pack_zip(pname)
@@ -545,7 +545,7 @@ def generate_showcase_assets_and_demo_themes(mascots: Dict[str, Path]) -> None:
             zf.writestr(
                 "README.txt",
                 (
-                    "Cursor Studio v1.0.0rc7 — Original Open-Source Demo Cursor Themes\n"
+                    "Cursor Studio v1.0.0rc8 — Original Open-Source Demo Cursor Themes\n"
                     "=================================================================\n\n"
                     "Included original demo characters (MIT / original procedural art):\n"
                     "  1. Sunny Fox (sunny_fox)  — Chibi Bold style, Animated C + PointerOnly\n"

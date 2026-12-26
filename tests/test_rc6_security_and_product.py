@@ -46,7 +46,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # 1. Cross-Version Animation Engine, Non-Render Edits & Static Reuse
 # =====================================================================
 def test_animation_engine_version_non_render_edits_and_last_applied(tmp_path: Path, finish_static_quick):
-    assert ANIMATION_ENGINE_VERSION == "v2"
+    assert ANIMATION_ENGINE_VERSION == "v3"
     svc = StudioService(projects_root=tmp_path)
     mascot = generate_demo_mascot_image(tmp_path / "m.png", size=128)
     svc.run_quick_single_image(mascot, "rc6_nonrender", presets=["C"], platforms=["windows"], animated=False, include_pointer_only=False)
@@ -565,6 +565,11 @@ def test_i18n_locale_parity_and_complete_coverage():
         assert f"state.{st_key}" in zh and f"state.{st_key}" in en
     for r_code in ("manual_override", "blink_sprite_valid", "auto_detected", "blink_sprite_fallback_auto", "missing_eyes", "no_blink", "no_sticker"):
         assert f"eye.reason.{r_code}" in zh and f"eye.reason.{r_code}" in en
+    from cursor_studio.core.motion import MOTIONS, PARTICLES
+    for m_key in MOTIONS:
+        assert f"motion.{m_key}" in zh and f"motion.{m_key}" in en
+    for p_key in PARTICLES:
+        assert f"particle.{p_key}" in zh and f"particle.{p_key}" in en
 
 
 def test_canonical_resources_synced_and_three_mascots_present():

@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional, Set
 
 from cursor_studio.config import require_strict_bool_true
 from cursor_studio.core.live2d_animator import ANIMATION_ENGINE_VERSION
+from cursor_studio.core.motion import motion_settings
 from cursor_studio.paths import get_presets_dir
 
 STAGES = [
@@ -164,6 +165,8 @@ class ProjectManifest:
     # Checkpoints & incremental render hashes
     pilot_sheet: str = ""
     style_anchor: str = ""
+    # Empty layout keeps automatic discovery of the original sheet1..3 files.
+    sheet_layout: str = ""
     raw_sheets: Dict[str, str] = field(default_factory=dict)
     raw_sheet_hashes: Dict[str, str] = field(default_factory=dict)
     static_hashes: Dict[str, str] = field(default_factory=dict)
@@ -234,6 +237,10 @@ class ProjectManifest:
             ],
         })
 
+    def uses_blink_file(self, key: str) -> bool:
+        # Preserve the old six-cell blink file on disk when changing layouts.
+        return key != "Normal" or not self.sheet_layout or "sheet3" in self.raw_sheets
+
     def compute_pilot_revision(self, project_dir: Path) -> str:
         anc = project_dir / "pilot" / "style_anchor.png"
         prv = project_dir / "pilot" / "pilot_preview.png"
@@ -273,12 +280,11 @@ class ProjectManifest:
             bp = project_dir / "raw" / f"bframe_{k}.png"
             bframe_hashes[k] = sha256_file(bp) if bp.is_file() else ""
             blp = project_dir / "raw" / f"blink_{k}.png"
-            if blp.is_file():
+            if self.uses_blink_file(k) and blp.is_file():
                 blink_hashes[k] = sha256_file(blp)
             anim_specs[k] = {
-                "motion": st.get("motion_preset"),
-                "particle": st.get("particle"),
-                "blink": bool(st.get("blink", False)),
+                **motion_settings(st),
+                "animated_pointer": bool(st.get("animated_pointer")),
                 "eye_override": self.eye_overrides.get(k),
             }
         payload: Dict[str, Any] = {
@@ -289,8 +295,7 @@ class ProjectManifest:
             "bframes": bframe_hashes,
             "anim_specs": anim_specs,
         }
-        if any(bool(st.get("blink", False)) for st in self.states):
-            payload["eye_detector"] = ANIMATION_ENGINE_VERSION
+        payload["animation_engine"] = ANIMATION_ENGINE_VERSION
         if blink_hashes:
             payload["blink_frames"] = blink_hashes
         return sha256_dict(payload)

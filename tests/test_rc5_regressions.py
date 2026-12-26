@@ -197,8 +197,7 @@ def test_sheet3_blink_normal_reference_wiring_and_iou_guard(tmp_path: Path):
     # Blink center is round(8 * 0.72) = 6; manual override renders synthetic lash arc so frame 6 differs from blink_sprite
     assert not np.array_equal(np.array(frames_ref[6]), np.array(frames_ovr[6]))
 
-    # Cross-version blink cache guard: animated blink states include eye_detector=v2 so RC1-RC4 upgrades
-    # re-encode fixed blink .ani files, while static & non-blink fingerprints remain unaffected!
+    # The animation engine version invalidates older ANI output independently of static output.
     m2 = ProjectManifest.load(pdir)
     text_st = next(s for s in m2.states if s["key"] == "Text")
     busy_st = next(s for s in m2.states if s["key"] == "Busy")
@@ -221,7 +220,7 @@ def test_sheet3_blink_normal_reference_wiring_and_iou_guard(tmp_path: Path):
         "n_frames": m2.n_frames,
     })
     assert fp_text_anim != legacy_text_fp
-    # Non-blink animated state & static blink state stay 100% cache-compatible with RC4!
+    # The anchored motion rig changes non-blinking states too. Static output stays compatible.
     legacy_busy_fp = sha256_dict({
         "sprite": sha256_file(svc._sticker_path(pdir, busy_st)),
         "bframe": "",
@@ -237,7 +236,7 @@ def test_sheet3_blink_normal_reference_wiring_and_iou_guard(tmp_path: Path):
         "fps": m2.fps,
         "n_frames": m2.n_frames,
     })
-    assert svc._state_package_fingerprint(pdir, m2, busy_st, "animated", "C") == legacy_busy_fp
+    assert svc._state_package_fingerprint(pdir, m2, busy_st, "animated", "C") != legacy_busy_fp
     legacy_text_static_fp = sha256_dict({
         "sprite": sha256_file(svc._sticker_path(pdir, text_st)),
         "bframe": "",
@@ -374,10 +373,14 @@ def test_rc5_prompt_preview_punctuation_and_web_ux_contracts(tmp_path: Path):
         'id="plan-states-drawer"',
         'id="pilot-bottom-gate"',
         'id="static-bottom-gate"',
-        'id="lang-rework-en"',
+        'id="btn-copy-rework"',
         "/download/stickers-static.zip",
         "/download/stickers-animated.zip",
         "position: sticky;",
-        "const nextSheet = sk ===",
+        'id="sheet-layout"',
+        'id="sheet-key-sel"',
+        "refreshSheetMenu(true)",
+        "missingSheetKeys()[0]",
+        'id="image-check"',
     ):
         assert token in html, f"Expected RC5 Web UX token missing from index.html: {token}"

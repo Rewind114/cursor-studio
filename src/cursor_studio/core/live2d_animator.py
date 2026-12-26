@@ -12,12 +12,13 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from cursor_studio.core.palette import hex_to_rgba
+from cursor_studio.core.motion import MotionRig, motion_settings
 
 # Authoritative rendering algorithm version shared across animation preview,
 # animation cache, Gate 4 revision fingerprints, packaging cache, and verifier.
 # Bump ONLY when rendered frames actually change (never bind blindly to package version).
-ANIMATION_ENGINE_VERSION = "v2"
-EYE_DETECTOR_VERSION = ANIMATION_ENGINE_VERSION
+ANIMATION_ENGINE_VERSION = "v3"
+EYE_DETECTOR_VERSION = "v2"
 
 
 def _detect_eyes_face_enclosed(
@@ -430,8 +431,8 @@ def warp_rgba_premul(img: Image.Image, src_x: np.ndarray, src_y: np.ndarray) -> 
 
     x0 = np.floor(src_x).astype(np.int32)
     y0 = np.floor(src_y).astype(np.int32)
-    wx = (src_x - x0)[:, :, None]
-    wy = (src_y - y0)[:, :, None]
+    wx = (src_x - x0.astype(np.float32))[:, :, None]
+    wy = (src_y - y0.astype(np.float32))[:, :, None]
 
     def sample(xi, yi):
         valid = (xi >= 0) & (xi < W) & (yi >= 0) & (yi < H)
@@ -445,7 +446,7 @@ def warp_rgba_premul(img: Image.Image, src_x: np.ndarray, src_y: np.ndarray) -> 
     )
     out_a = out_pm[:, :, 3:4]
     out_rgb = np.where(out_a > 0.5, out_pm[:, :, :3] * (255.0 / np.maximum(out_a, 1e-4)), 0.0)
-    out = np.concatenate([np.clip(out_rgb, 0, 255), np.clip(out_a, 0, 255)], axis=-1).astype(np.uint8)
+    out = np.rint(np.clip(np.concatenate([out_rgb, out_a], axis=-1), 0, 255)).astype(np.uint8)
     return Image.fromarray(out)
 
 
@@ -687,18 +688,11 @@ def animate_sprite_frames(
     """Generate `n_frames` seamless periodic Live2D frames for any character sprite."""
     base = sprite.convert("RGBA")
     H, W = base.size[1], base.size[0]
-    sc = W / 256.0
     bbox = base.getbbox()
     if not bbox:
         return [base.copy() for _ in range(n_frames)]
-
-    bx0, by0, bx1, by1 = bbox
-    bw, bh = max(1, bx1 - bx0), max(1, by1 - by0)
-    cx = (bx0 + bx1) * 0.5
-    neck_y = by0 + 0.62 * bh
-
-    motion = str(state_spec.get("motion_preset", "idle_breathe"))
-    particle = str(state_spec.get("particle", "sparkle"))
+    settings = motion_settings(state_spec)
+    particle = settings["particle"]
     outline_rgba = hex_to_rgba(str(palette.get("outline", "#1D2038")))
 
     plan = resolve_blink_plan(
@@ -722,118 +716,35 @@ def animate_sprite_frames(
         img_half = img_open
         img_shut = img_open
 
-    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-    u = (xx - cx) / (bw * 0.5)
-    v = np.clip((yy - by0) / bh, 0.0, 1.2)
-    w_up = np.clip(1.0 - v, 0.0, 1.0) ** 0.80
-    w_head = 1.0 / (1.0 + np.exp((v - 0.61) * 14.0))
-    w_chest = np.exp(-((v - 0.74) / 0.16) ** 2)
-    w_hair = np.clip((np.abs(u) - 0.28) / 0.45, 0.0, 1.0) * np.clip((v - 0.18) / 0.25, 0.0, 1.0)
-    w_wind = np.clip((np.abs(u) - 0.18) / 0.42, 0.0, 1.0) * np.clip((0.92 - v) / 0.30, 0.0, 1.0) + w_hair * 0.7
-
-    def local_rel(rx_u, ry_v, rad_rel, tx, ty, rot_deg=0.0):
-        px = bx0 + bw * rx_u
-        py = by0 + bh * ry_v
-        rad = bw * rad_rel
-        g = np.exp(-(((xx - px) ** 2 + (yy - py) ** 2) / (2.0 * rad * rad)))
-        dx_l = -tx * sc * g
-        dy_l = -ty * sc * g
-        if abs(rot_deg) > 0.01:
-            ra = math.radians(-rot_deg)
-            ca, sa = math.cos(ra), math.sin(ra)
-            rxv, ryv = xx - px, yy - py
-            dx_l += ((rxv * ca - ryv * sa) - rxv) * g
-            dy_l += ((rxv * sa + ryv * ca) - ryv) * g
-        return dx_l, dy_l
-
-    blink_center = int(round(n_frames * 0.72))
+    rig = MotionRig(base.size, bbox, eyes, settings)
+    alternate = None
+    if b_frame_sprite is not None and settings["use_bframe"]:
+        alternate = b_frame_sprite.convert("RGBA").resize(base.size, Image.Resampling.LANCZOS)
+    # Keep the original Normal preview timing. Spread other blinks across the
+    # contact sheet, with open frames at the seam and no overlap with a B pose.
+    state_id = int(state_spec.get("id", 1))
+    blink_center = round(n_frames * .72)
+    if n_frames >= 12 and alternate is None and state_id != 1:
+        phase = ((state_id - 1) * .61803398875) % 1
+        blink_center = 2 + int((n_frames - 5) * phase)
+    if alternate is not None:
+        blink_center = 2 if n_frames >= 20 else (max(1, min(round(n_frames * .87), n_frames - 3)) if n_frames >= 6 else max(0, n_frames // 2))
     frames: List[Image.Image] = []
     for i in range(n_frames):
         t = i / float(n_frames)
-        a1 = 2.0 * math.pi * t
-        a2 = 4.0 * math.pi * t
-
-        # Optional B-frame swap in middle half of cycle
-        if b_frame_sprite is not None and (n_frames // 4 <= i < 3 * n_frames // 4):
-            cur_base = b_frame_sprite.convert("RGBA").resize((W, H), Image.Resampling.LANCZOS)
+        cur_base = img_open
+        if alternate is not None and .25 <= t < .75:
+            cur_base = alternate
         elif i in (blink_center, blink_center + 1):
             cur_base = img_shut
         elif i in (blink_center - 1, blink_center + 2):
             cur_base = img_half
+
+        if settings["motion_preset"] == "still" or not settings["motion_strength"]:
+            warped = cur_base.copy()
         else:
-            cur_base = img_open
-
-        breath_y = 2.8 * math.sin(a1)
-        chest_exp = 0.014 * math.sin(a1)
-        head_deg = 1.8 * math.sin(a1 - 0.45)
-        hair_amp = 1.8
-        gdx = gdy = 0.0
-        ldx = np.zeros_like(xx)
-        ldy = np.zeros_like(yy)
-
-        if motion == "curious_tilt":
-            head_deg = 4.8 * math.sin(a1)
-        elif motion == "work_bob":
-            breath_y = 2.8 * math.sin(a2)
-            dx0, dy0 = local_rel(0.35, 0.65, 0.16, 2.5 * math.sin(a2), 3.8 * math.cos(a2), 5.0 * math.sin(a2))
-            ldx += dx0; ldy += dy0
-        elif motion == "busy_wiggle":
-            breath_y = 3.2 * math.sin(a2)
-            head_deg = 3.4 * math.sin(a2)
-            gdx = 2.6 * math.sin(a2 * 2)
-        elif motion == "peer_lean":
-            head_deg = 3.0 * math.sin(a1)
-        elif motion == "calm_read":
-            breath_y = 2.5 * math.sin(a1); head_deg = 1.2 * math.sin(a1 - 0.5); hair_amp = 1.3
-        elif motion == "write_stroke":
-            breath_y = 2.6 * math.sin(a2)
-            dx0, dy0 = local_rel(0.32, 0.74, 0.18, 4.0 * math.sin(a2), 2.8 * math.sin(a2 * 2), 6.0 * math.sin(a2))
-            ldx += dx0; ldy += dy0
-        elif motion == "no_shake":
-            head_deg = 4.4 * math.sin(a2); gdx = 2.0 * math.sin(a2)
-            dx0, dy0 = local_rel(0.28, 0.65, 0.16, 4.2 * math.sin(a2), -1.2 * abs(math.cos(a2)), 12.0 * math.sin(a2))
-            ldx += dx0; ldy += dy0
-        elif motion == "vertical_stretch":
-            breath_y = 5.4 * math.sin(a2); chest_exp = -0.022 * math.sin(a2)
-        elif motion == "wind_wave":
-            head_deg = -2.2 + 2.4 * math.sin(a2); gdx = 3.0 * math.sin(a1); hair_amp = 0.0
-            ww = 5.6 * np.sin(a2 - (xx / (42.0 * sc)) - v * 2.6) * sc
-            wl = -2.0 * np.cos(a2 - (xx / (48.0 * sc))) * sc
-            ldx += -ww * w_wind; ldy += -wl * w_wind
-        elif motion == "diag_shiver":
-            sh = 3.0 * math.sin(a2 * 2); gdx = sh; gdy = sh * 0.75; head_deg = 3.2 * math.sin(a2)
-        elif motion == "serene_rest":
-            breath_y = 3.8 * math.sin(a1); chest_exp = 0.018 * math.sin(a1); head_deg = 1.4 * math.sin(a1 - 0.5)
-        elif motion == "carry_waddle":
-            gdx = 4.0 * math.sin(a2); gdy = -4.2 * abs(math.sin(a2)); head_deg = -3.2 * math.sin(a2)
-        elif motion == "cheer_bounce":
-            hop = abs(math.sin(a2)); gdy = -5.2 * hop; chest_exp = -0.02 * (hop - 0.5); head_deg = 2.6 * math.sin(a1)
-        elif motion == "warm_sway":
-            breath_y = 2.6 * math.sin(a1); head_deg = 2.2 * math.sin(a1 - 0.3)
-        elif motion == "pin_hop":
-            hop = abs(math.sin(a2)); gdy = -3.8 * hop; head_deg = 2.4 * math.sin(a1)
-        elif motion == "eat_scoop":
-            eat = 0.5 - 0.5 * math.cos(a2)
-            breath_y = 3.0 * eat; head_deg = 3.4 * (eat - 0.4)
-            dx0, dy0 = local_rel(0.26, 0.66, 0.16, 8.5 * eat, -13.5 * eat, 18.0 * eat)
-            ldx += dx0; ldy += dy0
-
-        inv_dx = np.full_like(xx, -gdx * sc) - (xx - cx) * chest_exp * w_chest + ldx
-        inv_dy = np.full_like(yy, -gdy * sc) + (breath_y * sc) * w_up + ldy
-
-        if abs(head_deg) > 0.01:
-            rh = math.radians(-head_deg)
-            ch, sh_v = math.cos(rh), math.sin(rh)
-            rxh, ryh = xx - cx, yy - neck_y
-            inv_dx += ((rxh * ch - ryh * sh_v) - rxh) * w_head
-            inv_dy += ((rxh * sh_v + ryh * ch) - ryh) * w_head
-
-        if hair_amp > 0.01:
-            inv_dx += -hair_amp * sc * np.sin(a1 - v * 3.0 - u * 0.8) * w_hair
-
-        warped = warp_rgba_premul(cur_base, xx + inv_dx, yy + inv_dy)
-        ov = render_particles(particle, W, bbox, t, palette)
-        warped.alpha_composite(ov, (0, 0))
+            warped = warp_rgba_premul(cur_base, *rig.field(2 * math.pi * t))
+        if particle != "none":
+            warped.alpha_composite(render_particles(particle, W, bbox, t, palette))
         frames.append(warped)
-
     return frames

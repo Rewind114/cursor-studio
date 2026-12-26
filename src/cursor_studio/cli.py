@@ -17,6 +17,7 @@ from cursor_studio.providers.base import (
 )
 from cursor_studio.schema import HUMAN_GATE_STAGES, STAGES, StageTransitionError
 from cursor_studio.services import StudioService
+from cursor_studio.sheets import SHEETS
 
 
 def _print_result(obj: Any, as_json: bool) -> None:
@@ -90,9 +91,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp_sp.add_argument("--confirm-upload", action="store_true", help="Explicit confirmation for uploading reference images to a remote server")
     sp_sp.add_argument("--no-fallback", action="store_true")
 
-    sp_si = sub.add_parser("static-import", help="Stage 2: Import a generated 3x2 sprite sheet (sheet1/sheet2/sheet3)")
+    sp_si = sub.add_parser("static-import", help="Stage 2: Import rest15 (5x3), rest9 (3x3) + rest6 (3x2), or sheet1..3 (3x2)")
     sp_si.add_argument("project")
-    sp_si.add_argument("--sheet-key", required=True, choices=["sheet1", "sheet2", "sheet3"])
+    sp_si.add_argument("--sheet-key", required=True, choices=list(SHEETS))
     sp_si.add_argument("--sheet", type=Path, required=True)
 
     sp_rep = sub.add_parser("replace-state", help="Single-state rework: replace one state (1..17 or key) cleanly")
@@ -126,7 +127,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp_qa = sub.add_parser("qa", help="Run local offline quality check & generate targeted rework prompt")
     sp_qa.add_argument("project")
-    sp_qa.add_argument("--kind", default="state", choices=["pilot", "sheet1", "sheet2", "sheet3", "state", "bframe"])
+    sp_qa.add_argument("--kind", default="state", choices=["pilot", *SHEETS, "state", "bframe"])
     sp_qa.add_argument("--state", default="Normal")
     sp_qa.add_argument("--feedback", default="")
 

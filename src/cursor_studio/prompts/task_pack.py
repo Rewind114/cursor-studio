@@ -12,7 +12,7 @@ import os
 import threading
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from cursor_studio.prompts.engine import (
     build_bframe_card,
@@ -21,12 +21,15 @@ from cursor_studio.prompts.engine import (
     build_single_rework_card,
     build_static_sheet_cards,
 )
+from cursor_studio.prompts.poses import pose_text
 from cursor_studio.schema import ProjectManifest
 
 KEY_BFRAME_STATES = ("Normal", "Working", "Busy", "HandWriting", "Unavailable", "Move", "Link", "Person")
 
 
-def export_project_task_pack_zip(project_dir: Path, manifest: ProjectManifest, out_zip: Path) -> Dict[str, Any]:
+def export_project_task_pack_zip(
+    project_dir: Path, manifest: ProjectManifest, out_zip: Path, language: Optional[str] = None,
+) -> Dict[str, Any]:
     """Export a complete portable creative task pack ZIP for any external AI or artist."""
     out_zip.parent.mkdir(parents=True, exist_ok=True)
     entries: List[str] = []
@@ -55,6 +58,24 @@ def export_project_task_pack_zip(project_dir: Path, manifest: ProjectManifest, o
 - **指针风格 / 纹样**：`{manifest.pointer_style}` / `{manifest.motif}`
 """
 
+    if language == "en":
+        guide_md = f"""# {manifest.display_title} — Cursor Studio task pack
+
+1. For an optional character plan, use the original picture and `00_character_analysis_prompt.md`. Import the returned JSON into the workbench.
+2. Use `01_pilot_2x1_prompt.md` with the same picture. Import the two-pose sheet and review it.
+3. Send prompts 02, 03 and 04 separately with the original and the approved style anchor. Import the three sheets in order.
+4. Use `05_rework_prompts/` for a single replacement or `06_bframe_prompts/` for optional animation frames.
+
+Only existing images are included. Export again after the pilot to include the style anchor in `references/` and after the static step to include the original frames in `stickers_static/`.
+
+- Background · `{manifest.palette.get('chroma_bg', '#FF00FF')}`
+- Outline · `{manifest.palette.get('outline', '#1D2038')}`
+- Style and motif · `{manifest.pointer_style}` / `{manifest.motif}`
+"""
+
+    guide_md += ("\nAlternative after pilot approval: use remaining/rest15.md (5×3) or remaining/rest9.md (3×3) then remaining/rest6.md (3×2). These reuse poses 01 and 04. Choose one layout only.\n"
+                 if language == "en" else "\n确认试做后也可以保留 01 和 04，改用 remaining/rest15.md 一张画完（5×3），或按顺序用 remaining/rest9.md（3×3）和 remaining/rest6.md（3×2）。只选其中一种方案。\n")
+
     summary_json = json.dumps(
         {
             "project_name": manifest.project_name,
@@ -64,7 +85,7 @@ def export_project_task_pack_zip(project_dir: Path, manifest: ProjectManifest, o
             "palette": manifest.palette,
             "character_notes": manifest.character_notes,
             "states": [
-                {"id": st["id"], "key": st["key"], "cn": st["cn"], "en": st["en"], "pose_prompt": st["pose_prompt"]}
+                {"id": st["id"], "key": st["key"], "cn": st["cn"], "en": st["en"], "pose_prompt": pose_text(st, language) if language else st["pose_prompt"]}
                 for st in manifest.states
             ],
         },
@@ -80,20 +101,22 @@ def export_project_task_pack_zip(project_dir: Path, manifest: ProjectManifest, o
                 entries.append(arcname)
 
             _add_text("README_TASK_PACK.md", guide_md)
+            for key, card in build_static_sheet_cards(manifest, remaining=True).items():
+                _add_text(f"remaining/{key}.md", card.to_markdown(language))
             _add_text("manifest_summary.json", summary_json)
-            _add_text("00_character_analysis_prompt.md", analysis_card.to_markdown())
-            _add_text("01_pilot_2x1_prompt.md", pilot_card.to_markdown())
-            _add_text("02_static_sheet1_prompt.md", sheet_cards["sheet1"].to_markdown())
-            _add_text("03_static_sheet2_prompt.md", sheet_cards["sheet2"].to_markdown())
-            _add_text("04_static_sheet3_prompt.md", sheet_cards["sheet3"].to_markdown())
+            _add_text("00_character_analysis_prompt.md", analysis_card.to_markdown(language))
+            _add_text("01_pilot_2x1_prompt.md", pilot_card.to_markdown(language))
+            _add_text("02_static_sheet1_prompt.md", sheet_cards["sheet1"].to_markdown(language))
+            _add_text("03_static_sheet2_prompt.md", sheet_cards["sheet2"].to_markdown(language))
+            _add_text("04_static_sheet3_prompt.md", sheet_cards["sheet3"].to_markdown(language))
 
             for st in manifest.states:
                 rcard = build_single_rework_card(manifest, str(st["key"]))
-                _add_text(f"05_rework_prompts/{st['id']:02d}_{st['key']}_rework.md", rcard.to_markdown())
+                _add_text(f"05_rework_prompts/{st['id']:02d}_{st['key']}_rework.md", rcard.to_markdown(language))
 
             for bk in KEY_BFRAME_STATES:
                 bcard = build_bframe_card(manifest, bk)
-                _add_text(f"06_bframe_prompts/bframe_{bk}.md", bcard.to_markdown())
+                _add_text(f"06_bframe_prompts/bframe_{bk}.md", bcard.to_markdown(language))
                 for rel in bcard.attachments:
                     if rel.startswith("stickers_static/") and (project_dir / rel).is_file():
                         zf.write(project_dir / rel, arcname=rel)

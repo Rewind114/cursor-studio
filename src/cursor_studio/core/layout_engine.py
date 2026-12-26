@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 from PIL import Image
 
 from cursor_studio.schema import load_pointer_styles
@@ -26,6 +26,7 @@ def compose_cursor_frame(
     chibi_img: Image.Image,
     preset_letter: str = "C",
     canvas_size: int = 256,
+    anchor_box: Optional[Tuple[int, int, int, int]] = None,
 ) -> Tuple[Image.Image, Tuple[float, float]]:
     """
     Composite a pointer icon (top-left sub-box [0..P, 0..P]) ON TOP of a character sprite
@@ -42,7 +43,8 @@ def compose_cursor_frame(
     canvas = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
 
     # 1. Place character cleanly inside bottom-right anchor
-    bbox = chibi_img.getbbox()
+    # Across a loop use the unanimated artwork. A drifting particle must not move the pivot.
+    bbox = anchor_box or chibi_img.getbbox()
     if bbox:
         # Preserve consistent square scale using sprite's inner usable box (90% of square)
         src_sz = chibi_img.size[0]

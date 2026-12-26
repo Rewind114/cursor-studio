@@ -2,6 +2,13 @@
 
 All notable changes to Cursor Studio are documented in this file.
 
+## [1.0.0rc8] — Local release candidate
+
+- **Grounded 2D Motion Engine (`v3`) & Interactive Preview**: Replaced ad-hoc warps with `MotionRig` (periodic anchored displacement field with rigid head, follow-through sides, and zero-shift particle anchoring via `anchor_box`), staggered golden-ratio blink timings, and an interactive Step 4 motion editor with live in-memory APNG trial previews (`POST /motion-preview`) and per-state motion/strength/particle/blink controls.
+- **Selectable Bilingual Pose Presets & Single-Language Prompts**: Added curated bilingual pose options (`poses.py`) persisted per project in `localStorage` without mutating approved artwork; prompt cards and task pack ZIPs follow the active UI language (`zh` / `en`).
+- **Flexible Remaining-Sheet Layouts (`sheets.py`)**: Added 5×3 (`rest15`) and 3×3 + 3×2 (`rest9` + `rest6`) workflows that reuse the approved 2×1 pilot pair alongside the classic 3×2 (`sheet1`–`sheet3`) layout, with clean layout switching and `uses_blink_file()` isolation.
+- **Compatibility & UX Polish**: Decoupled animation-only edits from Gate 1 design fingerprints (`design:` prefix with automatic legacy project migration), enforced strict validation on `state_patch`, kept eye-marker saves independent from unsaved motion drafts, fixed short B-frame loop-seam blinks, completed bilingual UI coverage across rework/eye/B-frame drawers, and excluded local `qa_*` folders from portability checks.
+
 ## [1.0.0rc7] — Local release candidate
 
 - The new workbench opens with a picture picker and three animated demos. Project details appear after image selection. Optional controls stay collapsed.

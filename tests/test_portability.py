@@ -46,8 +46,13 @@ def test_zero_hardcoded_personal_paths():
         if not p.is_file():
             continue
         rel = p.relative_to(root)
-        # Skip runtime projects/, venvs, git, egg-info, and this test file itself (which contains regexes)
-        if any(part in (".git", ".venv", "venv", "projects", "__pycache__", ".pytest_cache") or part.endswith(".egg-info") for part in rel.parts):
+        # Skip runtime projects/, venvs, local qa_* artifacts, git, egg-info, and this test file itself
+        if any(
+            part in (".git", ".venv", "venv", "projects", "__pycache__", ".pytest_cache")
+            or part.endswith(".egg-info")
+            or part.startswith("qa_")
+            for part in rel.parts
+        ):
             continue
         if rel.as_posix() == "tests/test_portability.py":
             continue

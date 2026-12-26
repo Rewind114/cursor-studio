@@ -184,9 +184,9 @@ class ImageProvider(ABC):
         ...
 
 
-def build_pilot_prompt(manifest: ProjectManifest) -> str:
+def build_pilot_prompt(manifest: ProjectManifest, language: Optional[str] = None) -> str:
     from cursor_studio.prompts.engine import build_pilot_card
-    return build_pilot_card(manifest).to_markdown()
+    return build_pilot_card(manifest).to_markdown(language)
 
 
 def build_static_batch_prompts(manifest: ProjectManifest) -> Dict[str, str]:

@@ -107,7 +107,7 @@ def _save_b64_temp(b64_data: str, filename: str = "upload.png") -> Path:
 
 # The portable launcher must not reopen an older UI, even when the package
 # version is the same (for example, a new build of a release candidate).
-WORKBENCH_REVISION = "2026-12-home-2"
+WORKBENCH_REVISION = "2026-12-rc8-1"
 
 
 class _WorkbenchServer(ThreadingHTTPServer):
@@ -356,14 +356,19 @@ def create_server(
                                 prompts[rel] = fp.read_text(encoding="utf-8")
                         self._send_json({"prompts": prompts})
                         return
+                    if len(parts) == 4 and parts[3] in ("task-cards", "task-pack.zip", "qa"):
+                        choices = json.loads(qs["poses"][0]) if "poses" in qs else None
                     if len(parts) == 4 and parts[3] == "task-cards":
                         r_st = (qs.get("rework_state") or ["Normal"])[0]
                         b_st = (qs.get("bframe_state") or ["Busy"])[0]
                         fb = (qs.get("feedback") or [""])[0]
-                        self._send_json(svc.get_task_cards(parts[2], rework_state=r_st, bframe_state=b_st, user_feedback=fb))
+                        self._send_json(svc.get_task_cards(
+                            parts[2], rework_state=r_st, bframe_state=b_st, user_feedback=fb,
+                            pose_choices=choices,
+                        ))
                         return
                     if len(parts) == 4 and parts[3] == "task-pack.zip":
-                        info = svc.export_task_pack(parts[2])
+                        info = svc.export_task_pack(parts[2], pose_choices=choices, language=qs.get("lang", [None])[0])
                         zp = Path(info["absolute_path"])
                         self._send_file(zp, download_filename=zp.name)
                         return
@@ -371,7 +376,9 @@ def create_server(
                         kind = (qs.get("kind") or ["state"])[0]
                         ref = (qs.get("ref") or ["Normal"])[0]
                         fb = (qs.get("feedback") or [""])[0]
-                        self._send_json(svc.inspect_quality(parts[2], target_kind=kind, target_ref=ref, user_feedback=fb))
+                        self._send_json(svc.inspect_quality(
+                            parts[2], target_kind=kind, target_ref=ref, user_feedback=fb, pose_choices=choices,
+                        ))
                         return
                     if len(parts) == 4 and parts[3] == "eyes":
                         self._send_json(svc.get_all_states_eye_summary(parts[2]))
@@ -667,6 +674,10 @@ def create_server(
                         return
                     if len(parts) == 4:
                         name, action = parts[2], parts[3]
+                        if action == "motion-preview":
+                            image = svc.preview_motion(name, body.get("state"), body.get("settings", {}))
+                            self._send_json({"image": base64.b64encode(image).decode("ascii")})
+                            return
                         if action == "plan":
                             self._send_json(svc.update_plan(name, body))
                             return
@@ -685,6 +696,8 @@ def create_server(
                             else:
                                 self._send_json(svc.run_pilot(
                                     name,
+                                    pose_choices=body.get("pose_choices"),
+                                    prompt_language=body.get("prompt_language"),
                                     provider_override=body.get("provider"),
                                     confirm_paid=body.get("confirm_paid", False),
                                     allow_fallback=bool(body.get("allow_fallback", True)),

@@ -15,6 +15,7 @@ from PIL import Image
 
 from cursor_studio.core.chroma_extractor import remove_background
 from cursor_studio.core.palette import hex_to_rgba
+from cursor_studio.sheets import SHEETS
 
 ALLOWED_IMAGE_FORMATS = {"PNG", "JPEG", "WEBP", "BMP", "GIF"}
 MAX_IMAGE_BYTES = 32 * 1024 * 1024  # 32 MB file size safety cap
@@ -158,6 +159,11 @@ def inspect_generation_quality(
         "bframe": (256, 256, 1.0, 0.45, 1),
     }
     min_w, min_h, target_ar, ar_tol, expected_sprites = expected_specs.get(kind, (256, 256, 1.0, 0.45, 1))
+    spec = SHEETS.get(state_label) if kind == "static_sheet" else None
+    if spec:
+        min_w, min_h = 240 * spec.cols, 240 * spec.rows
+        target_ar, expected_sprites = spec.cols / spec.rows, spec.cols * spec.rows
+        ar_tol = 0.15 * target_ar
     actual_ar = w / float(h)
 
     if w < min_w or h < min_h:
@@ -173,11 +179,11 @@ def inspect_generation_quality(
     if abs(actual_ar - target_ar) > ar_tol:
         add_issue(
             "bad_aspect_ratio",
-            "warning",
-            "画幅比例偏差",
-            f"当前画幅比 {actual_ar:.2f}:1 与目标 {target_ar:.2f}:1 偏差较大，可能导致自动切片构图受挤压。",
-            f"请严格按 {target_ar:.1f}:1 横版/方图构图输出，确保单元格比例舒展。",
-            f"Strictly generate using a {target_ar:.1f}:1 aspect ratio so all poses have balanced spacing.",
+            "error" if spec else "warning",
+            "图片比例不对",
+            (f"请用 {spec.cols} 列 × {spec.rows} 行、比例 {spec.aspect} 的拼图，例如 {spec.cols*512}×{spec.rows*512} 像素。" if spec else f"请按 {target_ar:.2f}:1 的比例绘制。"),
+            (f"请按 {spec.aspect} 画幅，画 {spec.cols} 列 × {spec.rows} 行，共 {expected_sprites} 个动作。" if spec else f"请严格按 {target_ar:.1f}:1 比例构图。"),
+            (f"Use a {spec.aspect} sheet, {spec.cols} columns by {spec.rows} rows with {expected_sprites} poses." if spec else f"Use a {target_ar:.1f}:1 aspect ratio."),
         )
 
     # 2. Background purity & transparency check
@@ -238,11 +244,11 @@ def inspect_generation_quality(
         )
 
     # 5. Multi-cell sprite sheet count check (for pilot 2x1 & static_sheet 3x2)
-    detected_comps = _count_major_components(alpha, min_area_ratio=0.008 if expected_sprites >= 6 else 0.02)
+    detected_comps = _count_major_components(alpha, min_area_ratio=0.048 / expected_sprites if expected_sprites >= 6 else 0.02)
     if expected_sprites > 1 and fg_ratio >= 0.04 and fg_ratio <= 0.90:
-        rows, cols = (1, 2) if expected_sprites == 2 else (2, 3)
+        rows, cols = (spec.rows, spec.cols) if spec else ((1, 2) if expected_sprites == 2 else (2, 3))
         empty_cell = any(
-            not np.any(cell > 40)
+            np.mean(cell > 40) < 0.035
             for row in np.array_split(alpha, rows)
             for cell in np.array_split(row, cols, axis=1)
         )

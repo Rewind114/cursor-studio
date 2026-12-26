@@ -4,7 +4,7 @@ Reproducible Windows x64 Portable App (`CursorStudio.exe`) builder using PyInsta
 - Keeps build tooling (`pyinstaller`) cleanly isolated from runtime dependencies.
 - Bundles ONLY core offline dependencies (`Pillow`, `numpy`, stdlib) + bundled data/web assets.
 - Outputs:
-    dist/rc7/Cursor-Studio-v<version>-Windows-x64/
+    dist/rc8/Cursor-Studio-v<version>-Windows-x64/
     ├── CursorStudio.exe
     ├── runtime/
     ├── LICENSE
@@ -12,7 +12,7 @@ Reproducible Windows x64 Portable App (`CursorStudio.exe`) builder using PyInsta
     ├── ASSETS_LICENSE.md
     └── README.txt
   and:
-    dist/rc7/Cursor-Studio-v<version>-Windows-x64.zip
+    dist/rc8/Cursor-Studio-v<version>-Windows-x64.zip
 """
 
 from __future__ import annotations
@@ -182,7 +182,7 @@ def build_portable(output_root: Path, python_exe: Optional[str] = None, skip_zip
 
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Build Cursor Studio Windows x64 Portable Edition.")
-    parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / "dist" / "rc7")
+    parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / "dist" / "rc8")
     parser.add_argument("--python", default=None, help="Optional Python interpreter path for isolated build")
     parser.add_argument("--no-zip", action="store_true", help="Build portable folder only without ZIP archive")
     args = parser.parse_args(argv)

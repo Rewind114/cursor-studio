@@ -15,6 +15,8 @@ from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional
 
 from cursor_studio.schema import ProjectManifest
+from cursor_studio.sheets import SHEETS
+from cursor_studio.prompts.poses import pose_text
 
 VALID_STYLES = ("chibi_bold", "flat_clean", "tech_sharp", "pixel_retro")
 VALID_MOTIFS = ("star", "wheat", "paw", "petal", "diamond", "dot")
@@ -34,7 +36,17 @@ class TaskCard:
     state_key: str = ""
     extra: Dict[str, Any] = field(default_factory=dict)
 
-    def to_markdown(self) -> str:
+    def to_markdown(self, language: Optional[str] = None) -> str:
+        """Web downloads follow the UI language. CLI callers can still request both."""
+        if language is not None:
+            if language not in ("zh", "en"):
+                raise ValueError("Unsupported prompt language")
+            title, text = (self.title_zh, self.prompt_zh) if language == "zh" else (self.title_en, self.prompt_en)
+            label = "参考素材" if language == "zh" else "References"
+            refs = ", ".join(f"`{a}`" for a in self.attachments)
+            files = f"{label} · {refs}\n\n" if refs else ""
+            return f"# {title}\n\n{files}{text}\n"
+
         att_txt = ", ".join(f"`{a}`" for a in self.attachments) if self.attachments else "（无需附带参考图）"
         return (
             f"# {self.title_zh} / {self.title_en}\n\n"
@@ -63,8 +75,6 @@ def _state_by_ref(manifest: ProjectManifest, state_ref: str) -> Dict[str, Any]:
 
 def build_character_analysis_card(manifest: ProjectManifest) -> TaskCard:
     """Task Card 0: Ask ANY multimodal AI to analyze source_ref and output validated design JSON."""
-    state_keys_list_zh = ", ".join(f"{st['id']:02d}:{st['key']}({st['cn']})" for st in manifest.states)
-    state_keys_list_en = ", ".join(f"{st['id']:02d}:{st['key']}({st['en']})" for st in manifest.states)
     schema_example_zh = json.dumps(
         {
             "character_summary": "橘白配色星狐吉祥物，尖耳、蓝色大眼、蓝绿胸甲与星芒饰品",
@@ -80,10 +90,7 @@ def build_character_analysis_card(manifest: ProjectManifest) -> TaskCard:
                 "chroma_bg": "#00FF00",
                 "eye_hint_rgb": [45, 115, 210],
             },
-            "state_pose_overrides": {
-                "Normal": "relaxed cheerful smile holding a tiny glowing star charm",
-                "Busy": "dizzy swirling eyes with tiny floating sweat drop, clutching forehead",
-            },
+            "state_pose_overrides": {st["key"]: pose_text(st, "zh") for st in manifest.states},
         },
         ensure_ascii=False,
         indent=2,
@@ -103,16 +110,13 @@ def build_character_analysis_card(manifest: ProjectManifest) -> TaskCard:
                 "chroma_bg": "#00FF00",
                 "eye_hint_rgb": [45, 115, 210],
             },
-            "state_pose_overrides": {
-                "Normal": "relaxed cheerful smile holding a tiny glowing star charm",
-                "Busy": "dizzy swirling eyes with tiny floating sweat drop, clutching forehead",
-            },
+            "state_pose_overrides": {st["key"]: pose_text(st, "en") for st in manifest.states},
         },
         ensure_ascii=False,
         indent=2,
     )
 
-    prompt_zh = f"""请仔细观察我上传的角色/头像参考图，为它定制一套 17 态 Q 版个性鼠标与表情包视觉设定方案。
+    prompt_zh = f"""先分析参考图，只返回角色设计 JSON，本步不画图。为同一角色设计 17 个缩小到 48 像素仍能区分的半身动作。
 
 要求：
 1. 仅输出**合法的纯 JSON 对象**（可用 ```json 代码块包裹，但不要修改字段名或添加注释）。
@@ -120,12 +124,14 @@ def build_character_analysis_card(manifest: ProjectManifest) -> TaskCard:
 3. `recommended_motif` 必须从以下 6 项选一：{', '.join(VALID_MOTIFS)}。
 4. `palette.chroma_bg` 必须避开角色自身主色，仅允许从 `#FF00FF`（品红）、`#00FF00`（纯绿）、`#00FFFF`（纯青）中选一。
 5. `palette` 颜色必须为标准 `#RRGGBB` 十六进制；`eye_hint_rgb` 为 `[R, G, B]` 0-255 整数数组，代表角色瞳孔主色。
-6. `state_pose_overrides` 可选，仅填写你希望结合角色特色定制的动作（合法状态键：{state_keys_list_zh}）。
+6. 先识别参考图中最有辨识度的三个特征，写进 `character_notes`。固定脸型、服装、配饰位置和配色。下面的星狐只是格式示例，按实际参考图改写角色和色板。
+7. `state_pose_overrides` 按下方 17 个英文键逐项填写。每项只写一个确定动作，沿用所选姿势，写清身体方向、双手位置、视线、嘴形和道具。道具可替换为角色自己的物品。没有手的角色用已有肢体或躯干表现动作，不增添肢体。
+8. 先检查 Normal（普通）和 Busy（忙碌）。两者至少在身体倾角、手臂外轮廓、眼神、嘴形四项中有三项不同。遮住道具和汗滴也要能认出忙碌。其余动作逐一排查，禁止只换道具、镜像或只改表情。
 
 请严格按以下 JSON 结构输出：
 {schema_example_zh}"""
 
-    prompt_en = f"""Analyze the attached character/avatar reference image and design a cohesive 17-state chibi cursor & sticker art plan.
+    prompt_en = f"""Analyze the attached character. Return a design JSON only. Do not draw yet. Plan 17 distinct bust poses readable at 48 pixels.
 
 REQUIREMENTS:
 1. Output ONLY a **valid JSON object** (you may wrap it in a ```json code block, no comments or trailing commas).
@@ -133,7 +139,9 @@ REQUIREMENTS:
 3. `recommended_motif` MUST be one of: {', '.join(VALID_MOTIFS)}.
 4. `palette.chroma_bg` MUST avoid the character's main colors and MUST be one of `#FF00FF`, `#00FF00`, or `#00FFFF`.
 5. All hex colors MUST be valid `#RRGGBB`; `eye_hint_rgb` MUST be an `[R, G, B]` integer array (0-255) matching the iris color.
-6. `state_pose_overrides` is optional; keys MUST come from the 17 standard states ({state_keys_list_en}).
+6. Record three visible identity traits in `character_notes`. Keep face shape, clothes, accessory placement and colors consistent. The star fox mascot below is only a format example. Replace its details and palette with those of the reference.
+7. Fill all 17 keys in `state_pose_overrides`. Give exactly one action per key. Follow the selected poses below, describing body angle, hands, gaze, mouth and prop. Adapt props to the character and use only its existing limbs.
+8. Compare Normal and Busy first. Change at least three of body angle, arm silhouette, gaze and mouth. Busy must read even without props or sweat. Check every other pose too. Avoid duplicates with just a new prop, a mirror flip or a facial change.
 
 Strictly follow this JSON schema:
 {schema_example_en}"""
@@ -159,7 +167,7 @@ def build_pilot_card(manifest: ProjectManifest) -> TaskCard:
     outline = pal.get("outline", "#1D2038")
     st1 = manifest.states[0]
     st4 = manifest.states[3]
-    notes = manifest.character_notes or "严格保持与参考图一致的角色发型、配饰、配色与面部神态。"
+    notes = manifest.character_notes or "固定参考图的脸型、发型、服装、配饰位置和配色。表情和肢体按各格要求变化。"
     notes_en = manifest.character_notes or "Keep character identity, colors, accessories, and facial features 100% faithful to the reference image."
 
     prompt_zh = f"""请根据我上传的角色参考图，生成一张高清 **2×1 横版（2:1 宽屏，左 1 右 1 共 2 个形态）** Q 版半身像风格试水图，用于确认鼠标表情包的统一画风。
@@ -168,10 +176,15 @@ def build_pilot_card(manifest: ProjectManifest) -> TaskCard:
 - 背景：整张画布必须为**完全纯平、均匀、无渐变**的纯色 `{bg}`。严禁任何渐变、网格线、边框、文字标注、鼠标箭头或投影。
 - 画风：精致赛璐璐厚涂/Q版二头身半身像（胸部/腰部圆润收口），统一粗细闭合的 `{outline}` 深色外描边，左右两个角色头身比例完全一致，中间留足 `{bg}` 空白，互不粘连。
 - 角色还原：{notes}
+- 参考图只用来识别人物。去掉原来的场景、天空和地面。每格按下方动作重新画上身和双手，只保留该格指定的手持物。严禁把原图缩小、旋转后贴进格子。
 
-从左到右 2 个试水动作：
-1. 【左侧 — #{st1['id']:02d} {st1['cn']} ({st1['key']})】：{st1['pose_prompt']}。
-2. 【右侧 — #{st4['id']:02d} {st4['cn']} ({st4['key']})】：{st4['pose_prompt']}。"""
+两格独立构图。左格中心在画宽的 25%，右格中心在 75%，各占一个正方形。每格只画一个角色，含手臂的轮廓不超过格宽的 82%，四周留空。左右以观众视角为准。没有手的角色用已有肢体和身体倾角表达动作，不添加肢体。
+
+从左到右分别画：
+1. 【左侧 — #{st1['id']:02d} {st1['cn']} ({st1['key']})】：{pose_text(st1, 'zh')}。
+2. 【右侧 — #{st4['id']:02d} {st4['cn']} ({st4['key']})】：{pose_text(st4, 'zh')}。
+
+交图前检查：左格放松，右格紧张。身体倾角、手臂轮廓、眼神、嘴形至少三项明显不同。缩小到 48 像素，遮住道具和汗滴，仍应一眼分清。若两格相似，保留左格，重新设计右格的身体和手势。禁止复制、镜像或只加特效。只交一张横图。"""
 
     prompt_en = f"""Generate a crisp high-resolution **2x1 landscape (2:1 aspect ratio, 2 columns x 1 row, 2 distinct poses)** chibi character style-pilot sprite sheet based on the attached reference image.
 
@@ -179,10 +192,15 @@ CRITICAL REQUIREMENTS:
 - Background: Completely SOLID, FLAT, UNIFORM `{bg}` across the entire canvas. ZERO gradients, ZERO grid lines, ZERO frames, ZERO text/labels, ZERO cursor arrows, ZERO drop shadows.
 - Art Style: Polished anime/chibi upper-body bust illustration (approx. 1:1 head-to-torso ratio, tidy rounded bottom edge around waist/lap), thick uniform closed `{outline}` outer outline, crisp cel-shading, consistent head size across both cells, generous empty `{bg}` margin between the two characters.
 - Character Fidelity: {notes_en}
+- Use the reference for identity only. Remove all scenery, sky and ground. Draw a fresh torso and hands for each pose, keeping only the handheld props specified for that cell. Never paste or rotate a copy of the original.
+
+Center the busts at 25% and 75% of canvas width, one character per square. Keep each silhouette including arms within 82% of its cell width. Leave clear space on all sides. Directions are from the viewer’s perspective. Use only the character’s existing limbs.
 
 THE 2 PILOT POSES (left-to-right):
-1. [Left — #{st1['id']:02d} {st1['cn']} / {st1['en']}]: {st1['pose_prompt']}.
-2. [Right — #{st4['id']:02d} {st4['cn']} / {st4['en']}]: {st4['pose_prompt']}."""
+1. [Left — #{st1['id']:02d} {st1['en']}]: {pose_text(st1, 'en')}.
+2. [Right — #{st4['id']:02d} {st4['en']}]: {pose_text(st4, 'en')}.
+
+Check before delivery. Left reads calm, right reads frantic. Vary at least three of torso angle, arm silhouette, gaze and mouth. They must be distinct at 48 px even without props or sweat. If similar, keep the left and redraw the right torso and gestures. No clones, mirror flips or effect-only edits. Return one landscape image."""
 
     attachments = [manifest.source_image] if manifest.source_image else []
     return TaskCard(
@@ -198,8 +216,8 @@ THE 2 PILOT POSES (left-to-right):
     )
 
 
-def build_static_sheet_cards(manifest: ProjectManifest) -> Dict[str, TaskCard]:
-    """Task Cards 2-4: Three 3x2 static sprite sheets covering all 17 states + blink reference."""
+def build_static_sheet_cards(manifest: ProjectManifest, *, remaining: bool = False) -> Dict[str, TaskCard]:
+    """Build the original three sheets or alternatives reusing the approved pilot pair."""
     pal = manifest.palette
     bg = pal.get("chroma_bg", "#FF00FF")
     outline = pal.get("outline", "#1D2038")
@@ -214,54 +232,63 @@ def build_static_sheet_cards(manifest: ProjectManifest) -> Dict[str, TaskCard]:
     else:
         attachments.append("pilot/style_anchor.png")
 
-    batches = [
-        ("sheet1", manifest.states[0:6], "形态 01–06", "Poses 01-06"),
-        ("sheet2", manifest.states[6:12], "形态 07–12", "Poses 07-12"),
-        ("sheet3", manifest.states[12:17], "形态 13–17 + #01 眨眼帧", "Poses 13-17 + Blink of #01"),
-    ]
-    slots_zh = ["第1行第1列", "第1行第2列", "第1行第3列", "第2行第1列", "第2行第2列", "第2行第3列"]
-    slots_en = ["Row 1, Col 1", "Row 1, Col 2", "Row 1, Col 3", "Row 2, Col 1", "Row 2, Col 2", "Row 2, Col 3"]
-
     cards: Dict[str, TaskCard] = {}
-    for key, subset, title_zh, title_en in batches:
+    states = {st["id"]: st for st in manifest.states}
+    for key, spec in SHEETS.items():
+        if (spec.layout != "classic") != remaining:
+            continue
+        subset = [states[i] for i in spec.ids]
+        cols, rows = spec.cols, spec.rows
+        count = cols * rows
+        suffix = " + #01 眨眼帧" if key == "sheet3" else ""
+        title_zh = "形态 " + "、".join(f"{i:02d}" for i in spec.ids) + suffix
+        title_en = "Poses " + ", ".join(f"{i:02d}" for i in spec.ids) + (" + Blink of #01" if suffix else "")
+        slots_zh = [f"第{i//cols+1}行第{i%cols+1}列" for i in range(count)]
+        slots_en = [f"Row {i//cols+1}, Col {i%cols+1}" for i in range(count)]
+        size = f"{cols*512}×{rows*512}"
+        reuse_zh = "已保留试做图的两个动作，不再绘制它们。只画下面列出的动作，编号仅供阅读，不要画在图中。" if remaining else ""
+        reuse_en = "The two pilot poses are already saved. Do not redraw them. Draw only the listed poses, with no labels." if remaining else ""
         lines_zh = []
         lines_en = []
         for i, st in enumerate(subset):
-            lines_zh.append(f"{i+1}. 【{slots_zh[i]} — #{st['id']:02d} {st['cn']} ({st['key']})】：{st['pose_prompt']}。")
-            lines_en.append(f"{i+1}. [{slots_en[i]} — #{st['id']:02d} {st['cn']} / {st['en']}]: {st['pose_prompt']}.")
+            lines_zh.append(f"{i+1}. 【{slots_zh[i]} — #{st['id']:02d} {st['cn']} ({st['key']})】：{pose_text(st, 'zh')}。")
+            lines_en.append(f"{i+1}. [{slots_en[i]} — #{st['id']:02d} {st['en']}]: {pose_text(st, 'en')}.")
         if key == "sheet3":
             st1 = manifest.states[0]
-            lines_zh.append(f"6. 【{slots_zh[5]} — #01 {st1['cn']} 眨眼参考帧】：动作与 #01（{st1['pose_prompt']}）完全一致，仅双眼温柔弯弯闭起呈开心眨眼状。")
-            lines_en.append(f"6. [{slots_en[5]} — Blink Frame of #01 {st1['cn']}]: EXACT same pose, hands, and props as #01 ({st1['pose_prompt']}), EXCEPT both eyes gently closed in a soft curved happy blink.")
+            lines_zh.append(f"6. 【{slots_zh[5]} — #01 {st1['cn']} 眨眼参考帧】：保持 #01 的姿势、手势、道具和嘴形（{pose_text(st1, 'zh')}），双眼改为闭合，忽略前述睁眼要求。")
+            lines_en.append(f"6. [{slots_en[5]} — Blink Frame of #01]: EXACT same pose, hands, and props as #01 ({pose_text(st1, 'en')}), EXCEPT both eyes gently closed in a soft curved happy blink.")
 
-        prompt_zh = f"""请同时参考我上传的角色原图与试水锚点图，生成一张高清 **3×2 六宫格横版（3:2 画幅，3 列 × 2 行，共 6 个独立角色半身像）** 表情包分镜图（{title_zh}）。
+        prompt_zh = f"""请同时参考我上传的角色原图与试水锚点图，生成一张高清 **{cols}×{rows} 拼图（{spec.aspect} 画幅，{cols} 列 × {rows} 行，共 {count} 个独立角色半身像，建议 {size} 像素）**（{title_zh}）。{reuse_zh}
 
 核心构图与抠图规范（务必严格遵守）：
 - 背景：整张画布为**完全纯平、均匀、无渐变**的 `{bg}` 纯色背景。严禁任何背景渐变、分割线、方框、编号文字、阴影或鼠标指针。
-- 间距：隐形 3×2 整齐排版，6 个角色大小与比例一致，彼此之间以及与画布四边都保留充足 `{bg}` 空白，绝对不要粘连或裁切头部。
+- 间距：按从左到右、从上到下的顺序排满 {rows} 行，每行恰好 {cols} 个。每格一个角色，居中占格宽和格高的 70% 到 80%，所有角色大小与比例一致，彼此之间以及与画布四边都保留充足 `{bg}` 空白，绝对不要粘连或裁切头部。
 - 画风与描边：与试水锚点图完全统一的 `{outline}` 粗闭合描边、赛璐璐上色与圆润腰部半身像收口。
 - 角色还原：{notes}
+- 参考图只用来识别人物。去掉原来的场景、天空和地面。每格按下方动作重新画上身和双手，只保留该格指定的手持物。严禁把原图缩小、旋转后贴进格子。
 
-6 个形态逐格说明：
+每格依次独立构图，锚点只用于统一画风。每个动作须靠姿态和手势辨认，禁止重复同一姿势只换道具。{"眨眼参考帧除外。" if suffix else ""}
 {chr(10).join(lines_zh)}"""
 
-        prompt_en = f"""Generate a crisp high-resolution **3x2 chibi character sprite sheet (landscape 3:2 aspect ratio, 3 columns by 2 rows, 6 distinct busts)** matching the EXACT character design, art style, head-to-body ratio, lineweight, and colors of the attached reference & style anchor images ({title_en}).
+        prompt_en = f"""Generate a crisp high-resolution **{cols}x{rows} chibi character sprite sheet ({spec.aspect} aspect ratio, {cols} columns by {rows} rows, {count} distinct busts, suggested {size} px)** matching the EXACT character design, art style, head-to-body ratio, lineweight, and colors of the attached reference & style anchor images ({title_en}). {reuse_en}
 
 CRITICAL REQUIREMENTS:
 - Background: Completely SOLID, FLAT, UNIFORM `{bg}` across the entire canvas. ZERO gradients, ZERO grid lines, ZERO frames, ZERO text/labels, ZERO cursor arrows, ZERO drop shadows.
-- Spacing: Clean invisible 3x2 grid with generous empty `{bg}` margin separating all 6 busts and all outer edges so none touch, overlap, or get clipped.
+- Spacing: Fill the {cols}x{rows} grid left to right, then top to bottom. Center one bust in each cell at 70-80% size, with generous empty `{bg}` margin separating all {count} busts and all outer edges so none touch, overlap, or get clipped.
 - Style & Outline: Thick closed `{outline}` outer contour, clean cel-shading, tidy rounded bust bottom edge.
 - Character Fidelity: {notes_en}
+- Use the reference for identity only. Remove all scenery, sky and ground. Draw a fresh torso and hands for each pose, keeping only the handheld props specified for that cell. Never paste or rotate a copy of the original.
 
-THE 6 POSES:
+Use the anchor for style. Give each cell a distinct silhouette and gesture. Do not repeat a pose with a different prop.{" Only the designated blink frame repeats a pose." if suffix else ""}
 {chr(10).join(lines_en)}"""
 
         cards[key] = TaskCard(
             card_id=key,
             kind="static_sheet",
-            title_zh=f"Stage 2 · 六宫格批次 {key}（{title_zh}）",
-            title_en=f"Stage 2 · 3x2 Static Sheet {key} ({title_en})",
-            recommended_aspect="3:2 (3x2)",
+            title_zh=f"{cols}×{rows} 拼图（{title_zh}）",
+            title_en=f"{cols}x{rows} Static Sheet ({title_en})",
+            recommended_aspect=f"{spec.aspect} ({cols}x{rows})",
+            extra={"ids": list(spec.ids), "cols": cols, "rows": rows, "layout": spec.layout},
             attachments=list(attachments),
             prompt_zh=prompt_zh,
             prompt_en=prompt_en,
@@ -301,7 +328,7 @@ def build_single_rework_card(
     prompt_zh = f"""请参考上传的角色原图与风格锚点图，单独重绘以下 **1 张正方形（1:1 单人居中）** Q 版半身像表情素材：
 
 目标形态：**#{st['id']:02d} {st['cn']} (`{st['key']}`)**
-动作与表情：{st['pose_prompt']}。
+动作与表情：{pose_text(st, 'zh')}。
 
 构图与抠图要求：
 - 仅画这 1 个角色，居中占据画面约 72%–82%，头部、耳朵、道具与画布四边保持充足留白，严禁裁切边缘。
@@ -311,8 +338,8 @@ def build_single_rework_card(
 
     prompt_en = f"""Re-generate a single crisp **1:1 square centered** chibi character bust sprite matching the attached reference & style anchor images:
 
-TARGET STATE: **#{st['id']:02d} {st['cn']} / {st['en']} (`{st['key']}`)**
-POSE & EXPRESSION: {st['pose_prompt']}.
+TARGET STATE: **#{st['id']:02d} {st['en']} (`{st['key']}`)**
+POSE & EXPRESSION: {pose_text(st, 'en')}.
 
 REQUIREMENTS:
 - Single centered character occupying ~72%-82% of canvas with generous empty margin on all four edges (ZERO clipping of ears, hair, or props).
@@ -371,7 +398,7 @@ B 帧动作变化要点：{hint_zh}。
 
     prompt_en = f"""Using the attached **Frame A static sprite (`{sticker_rel}`)** as an EXACT visual anchor, draw its matching **Enhanced Action Frame B (1:1 square centered)** for vivid mid-cycle animation swapping!
 
-TARGET STATE: **#{st['id']:02d} {st['cn']} / {st['en']} (`{st['key']}`)** (motion preset: `{motion}`)
+TARGET STATE: **#{st['id']:02d} {st['en']} (`{st['key']}`)** (motion preset: `{motion}`)
 FRAME B MOTION DELTA: {hint_en}.
 
 STRICT ALIGNMENT & CUTOUT RULES:
@@ -409,6 +436,7 @@ def build_all_task_cards(
         "analysis": build_character_analysis_card(manifest).to_dict(),
         "pilot": build_pilot_card(manifest).to_dict(),
         "sheets": {k: v.to_dict() for k, v in sheets.items()},
+        "remaining_sheets": {k: v.to_dict() for k, v in build_static_sheet_cards(manifest, remaining=True).items()},
         "rework": build_single_rework_card(manifest, rework_state, qa_issues=qa_issues, user_feedback=user_feedback).to_dict(),
         "bframe": build_bframe_card(manifest, bframe_state).to_dict(),
     }

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cursor-studio"
-version = "1.0.0rc7"
+version = "1.0.0rc8"
 description = "Turn your favorite character into an animated Windows (.ani) & macOS (.cape) cursor theme and transparent sticker pack — offline, open-source, and AI-platform-agnostic."
 readme = "README.md"
 license = "MIT"
