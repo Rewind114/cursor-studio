@@ -18,7 +18,16 @@ from cursor_studio.schema import ProjectManifest
 from cursor_studio.sheets import SHEETS
 from cursor_studio.prompts.poses import pose_text
 
-VALID_STYLES = ("chibi_bold", "flat_clean", "tech_sharp", "pixel_retro")
+VALID_STYLES = (
+    "chibi_bold",
+    "flat_clean",
+    "tech_sharp",
+    "pixel_retro",
+    "pastel_bubble",
+    "ink_brush",
+    "neon_cyber",
+    "crystal_gem",
+)
 VALID_MOTIFS = ("star", "wheat", "paw", "petal", "diamond", "dot")
 
 
@@ -120,13 +129,14 @@ def build_character_analysis_card(manifest: ProjectManifest) -> TaskCard:
 
 要求：
 1. 仅输出**合法的纯 JSON 对象**（可用 ```json 代码块包裹，但不要修改字段名或添加注释）。
-2. `recommended_pointer_style` 必须从以下 4 项选一：{', '.join(VALID_STYLES)}。
+2. `recommended_pointer_style` 必须从以下 {len(VALID_STYLES)} 项选一：{', '.join(VALID_STYLES)}。
 3. `recommended_motif` 必须从以下 6 项选一：{', '.join(VALID_MOTIFS)}。
 4. `palette.chroma_bg` 必须避开角色自身主色，仅允许从 `#FF00FF`（品红）、`#00FF00`（纯绿）、`#00FFFF`（纯青）中选一。
 5. `palette` 颜色必须为标准 `#RRGGBB` 十六进制；`eye_hint_rgb` 为 `[R, G, B]` 0-255 整数数组，代表角色瞳孔主色。
 6. 先识别参考图中最有辨识度的三个特征，写进 `character_notes`。固定脸型、服装、配饰位置和配色。下面的星狐只是格式示例，按实际参考图改写角色和色板。
 7. `state_pose_overrides` 按下方 17 个英文键逐项填写。每项只写一个确定动作，沿用所选姿势，写清身体方向、双手位置、视线、嘴形和道具。道具可替换为角色自己的物品。没有手的角色用已有肢体或躯干表现动作，不增添肢体。
-8. 先检查 Normal（普通）和 Busy（忙碌）。两者至少在身体倾角、手臂外轮廓、眼神、嘴形四项中有三项不同。遮住道具和汗滴也要能认出忙碌。其余动作逐一排查，禁止只换道具、镜像或只改表情。
+8. 优先大头半身胸像，头部约占角色高度的 60%，胸下收口，双手和关键道具留在画内。瞳孔与睫毛清楚分开，眼角留白。情绪反差剧本：普通放松微笑，忙碌瞪眼惊呼；帮助偏头疑惑，精准眯眼专注；不可用皱眉拒绝，候选开怀庆祝。其余动作也用不同的眉形、视线和身体重心。尊重指定动作和原本闭眼的表情。
+9. 先检查 Normal（普通）和 Busy（忙碌）。两者至少在身体倾角、手臂外轮廓、眼神、嘴形四项中有三项不同。遮住道具和汗滴也要能认出忙碌。其余动作逐一排查，禁止只换道具、镜像或只改表情。
 
 请严格按以下 JSON 结构输出：
 {schema_example_zh}"""
@@ -141,7 +151,8 @@ REQUIREMENTS:
 5. All hex colors MUST be valid `#RRGGBB`; `eye_hint_rgb` MUST be an `[R, G, B]` integer array (0-255) matching the iris color.
 6. Record three visible identity traits in `character_notes`. Keep face shape, clothes, accessory placement and colors consistent. The star fox mascot below is only a format example. Replace its details and palette with those of the reference.
 7. Fill all 17 keys in `state_pose_overrides`. Give exactly one action per key. Follow the selected poses below, describing body angle, hands, gaze, mouth and prop. Adapt props to the character and use only its existing limbs.
-8. Compare Normal and Busy first. Change at least three of body angle, arm silhouette, gaze and mouth. Busy must read even without props or sweat. Check every other pose too. Avoid duplicates with just a new prop, a mirror flip or a facial change.
+8. Prefer a large head (60% of subject height) and a chest-up crop. Keep hands and key props visible. Separate irises from lashes with a clear eye contour. Contrast emotions across poses. Normal smiles calmly, Busy gasps wide-eyed. Help tilts in doubt, Precision squints in focus. Unavailable frowns in refusal, Alternate beams in triumph. Vary brows, gaze and weight. Respect chosen actions and intentionally closed eyes.
+9. Compare Normal and Busy first. Change at least three of body angle, arm silhouette, gaze and mouth. Busy must read even without props or sweat. Check every other pose too. Avoid duplicates with just a new prop, a mirror flip or a facial change.
 
 Strictly follow this JSON schema:
 {schema_example_en}"""
@@ -176,9 +187,10 @@ def build_pilot_card(manifest: ProjectManifest) -> TaskCard:
 - 背景：整张画布必须为**完全纯平、均匀、无渐变**的纯色 `{bg}`。严禁任何渐变、网格线、边框、文字标注、鼠标箭头或投影。
 - 画风：精致赛璐璐厚涂/Q版二头身半身像（胸部/腰部圆润收口），统一粗细闭合的 `{outline}` 深色外描边，左右两个角色头身比例完全一致，中间留足 `{bg}` 空白，互不粘连。
 - 角色还原：{notes}
+- 优先大头半身胸像，头部约占角色高度的 60%，胸下收口，双手和关键道具留在画内。瞳孔与睫毛清楚分开，眼角留白。
 - 参考图只用来识别人物。去掉原来的场景、天空和地面。每格按下方动作重新画上身和双手，只保留该格指定的手持物。严禁把原图缩小、旋转后贴进格子。
 
-两格独立构图。左格中心在画宽的 25%，右格中心在 75%，各占一个正方形。每格只画一个角色，含手臂的轮廓不超过格宽的 82%，四周留空。左右以观众视角为准。没有手的角色用已有肢体和身体倾角表达动作，不添加肢体。
+左格平静，右格惊慌，眉眼、嘴形与手势同时改变。两格独立构图。左格中心在画宽的 25%，右格中心在 75%，各占一个正方形。每格只画一个角色，含手臂的轮廓不超过格宽的 82%，四周留空。左右以观众视角为准。没有手的角色用已有肢体和身体倾角表达动作，不添加肢体。
 
 从左到右分别画：
 1. 【左侧 — #{st1['id']:02d} {st1['cn']} ({st1['key']})】：{pose_text(st1, 'zh')}。
@@ -190,11 +202,12 @@ def build_pilot_card(manifest: ProjectManifest) -> TaskCard:
 
 CRITICAL REQUIREMENTS:
 - Background: Completely SOLID, FLAT, UNIFORM `{bg}` across the entire canvas. ZERO gradients, ZERO grid lines, ZERO frames, ZERO text/labels, ZERO cursor arrows, ZERO drop shadows.
-- Art Style: Polished anime/chibi upper-body bust illustration (approx. 1:1 head-to-torso ratio, tidy rounded bottom edge around waist/lap), thick uniform closed `{outline}` outer outline, crisp cel-shading, consistent head size across both cells, generous empty `{bg}` margin between the two characters.
+- Art Style: Polished anime/chibi upper-body bust illustration (head slightly larger than torso, tidy rounded bottom edge around waist/lap), thick uniform closed `{outline}` outer outline, crisp cel-shading, consistent head size across both cells, generous empty `{bg}` margin between the two characters.
 - Character Fidelity: {notes_en}
+- Prefer a large head (60% of subject height) and a chest-up crop. Keep hands and key props visible. Separate irises from lashes with a clear eye contour.
 - Use the reference for identity only. Remove all scenery, sky and ground. Draw a fresh torso and hands for each pose, keeping only the handheld props specified for that cell. Never paste or rotate a copy of the original.
 
-Center the busts at 25% and 75% of canvas width, one character per square. Keep each silhouette including arms within 82% of its cell width. Leave clear space on all sides. Directions are from the viewer’s perspective. Use only the character’s existing limbs.
+Show calm on the left and panic on the right. Vary brows, mouth and gestures together. Center the busts at 25% and 75% of canvas width, one character per square. Keep each silhouette including arms within 82% of its cell width. Leave clear space on all sides. Directions are from the viewer’s perspective. Use only the character’s existing limbs.
 
 THE 2 PILOT POSES (left-to-right):
 1. [Left — #{st1['id']:02d} {st1['en']}]: {pose_text(st1, 'en')}.
@@ -263,8 +276,10 @@ def build_static_sheet_cards(manifest: ProjectManifest, *, remaining: bool = Fal
 核心构图与抠图规范（务必严格遵守）：
 - 背景：整张画布为**完全纯平、均匀、无渐变**的 `{bg}` 纯色背景。严禁任何背景渐变、分割线、方框、编号文字、阴影或鼠标指针。
 - 间距：按从左到右、从上到下的顺序排满 {rows} 行，每行恰好 {cols} 个。每格一个角色，居中占格宽和格高的 70% 到 80%，所有角色大小与比例一致，彼此之间以及与画布四边都保留充足 `{bg}` 空白，绝对不要粘连或裁切头部。
+- 情绪反差剧本：普通放松微笑，忙碌瞪眼惊呼；帮助偏头疑惑，精准眯眼专注；不可用皱眉拒绝，候选开怀庆祝。其余动作也用不同的眉形、视线和身体重心。尊重指定动作和原本闭眼的表情。
 - 画风与描边：与试水锚点图完全统一的 `{outline}` 粗闭合描边、赛璐璐上色与圆润腰部半身像收口。
 - 角色还原：{notes}
+- 优先大头半身胸像，头部约占角色高度的 60%，胸下收口，双手和关键道具留在画内。瞳孔与睫毛清楚分开，眼角留白。
 - 参考图只用来识别人物。去掉原来的场景、天空和地面。每格按下方动作重新画上身和双手，只保留该格指定的手持物。严禁把原图缩小、旋转后贴进格子。
 
 每格依次独立构图，锚点只用于统一画风。每个动作须靠姿态和手势辨认，禁止重复同一姿势只换道具。{"眨眼参考帧除外。" if suffix else ""}
@@ -275,8 +290,10 @@ def build_static_sheet_cards(manifest: ProjectManifest, *, remaining: bool = Fal
 CRITICAL REQUIREMENTS:
 - Background: Completely SOLID, FLAT, UNIFORM `{bg}` across the entire canvas. ZERO gradients, ZERO grid lines, ZERO frames, ZERO text/labels, ZERO cursor arrows, ZERO drop shadows.
 - Spacing: Fill the {cols}x{rows} grid left to right, then top to bottom. Center one bust in each cell at 70-80% size, with generous empty `{bg}` margin separating all {count} busts and all outer edges so none touch, overlap, or get clipped.
+- Contrast emotions across poses. Normal smiles calmly, Busy gasps wide-eyed. Help tilts in doubt, Precision squints in focus. Unavailable frowns in refusal, Alternate beams in triumph. Vary brows, gaze and weight. Respect chosen actions and intentionally closed eyes.
 - Style & Outline: Thick closed `{outline}` outer contour, clean cel-shading, tidy rounded bust bottom edge.
 - Character Fidelity: {notes_en}
+- Prefer a large head (60% of subject height) and a chest-up crop. Keep hands and key props visible. Separate irises from lashes with a clear eye contour.
 - Use the reference for identity only. Remove all scenery, sky and ground. Draw a fresh torso and hands for each pose, keeping only the handheld props specified for that cell. Never paste or rotate a copy of the original.
 
 Use the anchor for style. Give each cell a distinct silhouette and gesture. Do not repeat a pose with a different prop.{" Only the designated blink frame repeats a pose." if suffix else ""}

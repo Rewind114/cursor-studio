@@ -117,7 +117,7 @@ def test_web_stage4_exports_hotspot_size_and_html_safety(tmp_path: Path, finish_
         server.server_close()
 
     html = (get_web_static_dir() / "index.html").read_text(encoding="utf-8")
-    for token in ("function escapeHtml(", "id=\"exports-box\"", "function renderExports(", "errList(v.generation.errors)", "预览档位:", "打包档位:", "&size=64"):
+    for token in ("function escapeHtml(", "id=\"exports-box\"", "function renderExports(", "errList(v.generation.errors)", 'data-i18n="preset.preview"', 'data-i18n="preset.pack"', "&size=48", "&size=32"):
         assert token in html, f"Expected Web UX improvement token missing from index.html: {token}"
 
 

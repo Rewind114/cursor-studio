@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Optional, Set
 from cursor_studio.config import require_strict_bool_true
 from cursor_studio.core.live2d_animator import ANIMATION_ENGINE_VERSION
 from cursor_studio.core.motion import motion_settings
+from cursor_studio.core.pointer_engine import POINTER_VERSION
 from cursor_studio.paths import get_presets_dir
 
 STAGES = [
@@ -263,6 +264,7 @@ class ProjectManifest:
             sticker_hashes[str(st["key"])] = sha256_file(sp)
         return sha256_dict({
             "stickers": sticker_hashes,
+            "pointer_version": POINTER_VERSION,
             "pointer_style": self.pointer_style,
             "motif": self.motif,
             "palette": self.palette,
@@ -302,6 +304,7 @@ class ProjectManifest:
 
     def compute_pointer_only_revision(self) -> str:
         return sha256_dict({
+            "pointer_version": POINTER_VERSION,
             "pointer_style": self.pointer_style,
             "motif": self.motif,
             "palette": self.palette,

@@ -26,7 +26,7 @@ flowchart TD
 - **`src/cursor_studio/core/`**:
   - `palette.py`: Automatic character palette extraction and safe chroma-key color selection.
   - `chroma_extractor.py`: Flood-fill chroma background removal, spill suppression, outline preservation, and sprite-sheet slicing.
-  - `pointer_engine.py` & `layout_engine.py`: 4 pointer styles, 6 decorative motifs, 5 character-to-pointer ratio presets (`A`–`E`), PointerOnly layout, and exact hotspot scaling.
+  - `pointer_engine.py` & `layout_engine.py`: 8 pointer styles, 6 decorative motifs, 5 character-to-pointer ratio presets (`A`–`E`), PointerOnly layout, and exact hotspot scaling.
   - `live2d_animator.py`: `ANIMATION_ENGINE_VERSION = "v2"`, 2-pass universal eye detector, IoU-checked closed-eye reference compositing, unified `resolve_blink_plan`, 24-frame premultiplied-alpha mesh deformer, and 2x-supersampled modular particles.
   - `win_packager.py` & `mac_packager.py`: Binary encoders for Windows 7-tier `cuRs` `.ani`, `Install.inf`, portable PowerShell/BAT installers, and macOS 44-ID `bplist00` `.cape`.
   - `verifier.py`: 3-tier verification (file inventory & hashes, full-frame PNG CRC32 + raster decode, and Windows `LoadCursorFromFileW` + `GetIconInfo` in-memory hotspot check).

@@ -107,7 +107,7 @@ def _save_b64_temp(b64_data: str, filename: str = "upload.png") -> Path:
 
 # The portable launcher must not reopen an older UI, even when the package
 # version is the same (for example, a new build of a release candidate).
-WORKBENCH_REVISION = "2026-12-rc8-1"
+WORKBENCH_REVISION = "2026-12-rc9-1"
 
 
 class _WorkbenchServer(ThreadingHTTPServer):
@@ -314,6 +314,35 @@ def create_server(
                         "ok": True, "app": "cursor-studio", "version": __version__,
                         "pid": os.getpid(), "workbench": WORKBENCH_REVISION,
                     })
+                    return
+                if path == "/api/style-preview":
+                    from cursor_studio.core.pointer_engine import render_pointer_icon
+                    from cursor_studio.prompts.engine import VALID_MOTIFS, VALID_STYLES
+
+                    st_name = (qs.get("style") or ["chibi_bold"])[0]
+                    if st_name not in VALID_STYLES:
+                        st_name = "chibi_bold"
+                    mt_name = (qs.get("motif") or ["star"])[0]
+                    if mt_name not in VALID_MOTIFS:
+                        mt_name = "star"
+                    st_key = (qs.get("state") or ["Normal"])[0]
+                    sz = max(48, min(256, int((qs.get("size") or ["128"])[0])))
+                    hex_re = re.compile(r"^#[0-9a-fA-F]{6}$")
+                    pal = {
+                        "outline": (qs.get("outline") or ["#1D2038"])[0],
+                        "fill": (qs.get("fill") or ["#FAF2D6"])[0],
+                        "accent": (qs.get("accent") or ["#E0B24C"])[0],
+                        "accent_dark": (qs.get("accent_dark") or ["#C48E2E"])[0],
+                        "highlight": "#FFFBF0",
+                    }
+                    for pk, fallback in (("outline", "#1D2038"), ("fill", "#FAF2D6"), ("accent", "#E0B24C"), ("accent_dark", "#C48E2E")):
+                        if not hex_re.match(pal[pk]):
+                            pal[pk] = fallback
+                    im, _ = render_pointer_icon(st_key, pal, style_name=st_name, motif=mt_name, out_size=sz)
+                    import io as _io
+                    buf = _io.BytesIO()
+                    im.save(buf, "PNG")
+                    self._send_bytes(buf.getvalue(), "image/png")
                     return
                 if path == "/api/meta":
                     self._send_json({
@@ -716,7 +745,8 @@ def create_server(
                         if action == "static-import":
                             tmp = _save_b64_temp(body.get("image_b64", ""), body.get("filename", "sheet.png"))
                             tmp_files.append(tmp)
-                            self._send_json(svc.import_static_sheet(name, str(body["sheet_key"]), tmp))
+                            self._send_json(svc.import_static_sheet(name, str(body["sheet_key"]), tmp,
+                                                                     clean_green=body.get("clean_green") is True))
                             return
                         if action == "import-sprites":
                             items = body.get("files")
@@ -736,6 +766,7 @@ def create_server(
                                 name,
                                 files_map,
                                 also_prepare_pilot=body.get("also_prepare_pilot") is True,
+                                clean_green=body.get("clean_green") is True,
                             )
                             self._send_json(res)
                             return

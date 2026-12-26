@@ -38,9 +38,9 @@ from cursor_studio.core.live2d_animator import (
     resolve_blink_plan,
 )
 from cursor_studio.core.mac_packager import export_macos_cape
-from cursor_studio.core.motion import MOTIONS, PARTICLES, checked_motion, motion_settings
+from cursor_studio.core.motion import EYE_STYLES, MOTIONS, PARTICLES, checked_motion, motion_settings
 from cursor_studio.core.palette import extract_palette_from_image, hex_to_rgba
-from cursor_studio.core.pointer_engine import POINTER_HOTSPOTS_256, render_pointer_icon
+from cursor_studio.core.pointer_engine import POINTER_HOTSPOTS_256, POINTER_VERSION, pointer_moves, pointer_revision, render_pointer_icon
 from cursor_studio.core.preview_builder import (
     render_animated_grid_gif,
     render_dark_cutout_qa,
@@ -278,6 +278,7 @@ class StudioService:
             "has_character_analysis": bool(m.character_analysis),
             "motion_options": MOTIONS,
             "particle_options": PARTICLES,
+            "eye_options": EYE_STYLES,
             "motion_settings": {st["key"]: motion_settings(st) for st in m.states},
             "qa_reports": dict(m.qa_reports),
             "counts": {
@@ -801,7 +802,7 @@ class StudioService:
             if "state_patch" in updates and isinstance(updates["state_patch"], dict):
                 target_key = str(updates["state_patch"].get("key", ""))
                 patch_dict = updates["state_patch"]
-                motion_fields = ("motion_preset", "motion_strength", "follow_through", "particle", "blink", "use_bframe")
+                motion_fields = ("motion_preset", "motion_strength", "follow_through", "particle", "blink", "eye_style", "use_bframe")
                 for st in m.states:
                     if st["key"] == target_key or str(st["id"]) == target_key:
                         motion_delta = {k: patch_dict[k] for k in motion_fields if k in patch_dict}
@@ -1142,7 +1143,7 @@ class StudioService:
             m.save(pdir)
             return {"provider": prov.capabilities().name, "downgraded_from": down_from, "downgrade_reason": down_reason, "sheets": results}
 
-    def import_static_sheet(self, project_name: str, sheet_key: str, sheet_path: Path) -> Dict[str, Any]:
+    def import_static_sheet(self, project_name: str, sheet_key: str, sheet_path: Path, *, clean_green: bool = False) -> Dict[str, Any]:
         if sheet_key not in SHEETS:
             raise ValueError("Unknown sheet layout")
         spec = SHEETS[sheet_key]
@@ -1157,7 +1158,8 @@ class StudioService:
             qa = self._check_import(src, "static_sheet", m, sheet_key)
             outline_rgb = hex_to_rgba(str(m.palette.get("outline", "#1D2038")))[:3]
             sprites = extract_sprite_sheet(src, rows=spec.rows, cols=spec.cols,
-                                           expected_count=spec.rows * spec.cols, target_size=512, outline_rgb=outline_rgb)
+                                           expected_count=spec.rows * spec.cols, target_size=512,
+                                           outline_rgb=outline_rgb, clean_green=clean_green)
             slice_map = self._sheet_target_states(m, sheet_key)
             switching = spec.layout != (m.sheet_layout or "classic")
             if spec.layout != "classic":
@@ -1167,7 +1169,7 @@ class StudioService:
                 pilots.sort(key=lambda st: st["id"])
                 if switching or not m.raw_sheets or any(not self._sticker_path(pdir, st).is_file() for st in pilots):
                     pair = extract_sprite_sheet(pdir / "pilot" / "style_anchor.png", rows=1, cols=2,
-                                                expected_count=2, target_size=512, outline_rgb=outline_rgb)
+                                                expected_count=2, target_size=512, outline_rgb=outline_rgb, clean_green=clean_green)
                     slice_map += pilots
                     sprites += pair
             if switching:
@@ -1464,6 +1466,7 @@ class StudioService:
         project_name: str,
         source_dir_or_map: Any,
         also_prepare_pilot: bool = False,
+        clean_green: bool = False,
     ) -> Dict[str, Any]:
         """
         Directly import 17 existing sticker/expression images (from a folder or multi-file Web upload)
@@ -1486,7 +1489,7 @@ class StudioService:
                 key = str(st["key"])
                 fp = matched[key]
                 qa = self._check_import(fp, "single_sprite", m, f"#{st['id']:02d} {st['cn']} ({key})")
-                sp = extract_single_sprite(fp, target_size=512, outline_rgb=outline_rgb)
+                sp = extract_single_sprite(fp, target_size=512, outline_rgb=outline_rgb, clean_green=clean_green)
                 imported_sprites[key] = sp
                 m.qa_reports[f"state:{key}"] = qa
                 qa_summary[key] = {"score": qa["score"], "grade": qa["grade"], "issues_count": len(qa["issues"])}
@@ -1592,6 +1595,7 @@ class StudioService:
                 sprites[key] = sp_im
 
                 cur_hash = sha256_dict({
+                    **pointer_revision(key, m.pointer_style),
                     "sprite": sha256_file(sp_p),
                     "style": m.pointer_style,
                     "motif": m.motif,
@@ -1612,6 +1616,7 @@ class StudioService:
                     m.static_hashes[key] = cur_hash
                     rendered.append(key)
 
+                self._preview_pointer(pdir, m, st, ptr_im, ptr_hs)
                 composed_c[key] = comp_im
                 hotspots_64[key] = (max(0, min(63, int(round(hs_256[0] * 64 / 256)))), max(0, min(63, int(round(hs_256[1] * 64 / 256)))))
 
@@ -1623,8 +1628,11 @@ class StudioService:
                 render_static_grid(composed_c, m.states, m.display_title, grid_p)
                 render_real_size_qa(composed_c, m.states, real_p)
 
-            has_anim = (pdir / "previews" / "animated_preview.gif").is_file() and "animated" not in m.stale_artifacts
-            write_interactive_preview_html(pdir / "preview.html", m.display_title, m.states, hotspots_64, has_animated=has_anim)
+            has_anim = ((pdir / "previews" / "animated_preview.gif").is_file()
+                        and "animated" not in m.stale_artifacts
+                        and m.artifact_versions.get("animated_built") == m.compute_animated_revision(pdir)
+                        and not (rendered and m.stage_index() > STAGES.index("static_ready")))
+            write_interactive_preview_html(pdir / "preview.html", m.display_title, m.states, hotspots_64, has_animated=has_anim, accent=m.palette.get("accent"))
 
             srev = m.compute_static_revision(pdir)
             m.artifact_versions["static_built"] = srev
@@ -1691,8 +1699,8 @@ class StudioService:
             frames, anchor = self._character_loop(pdir, m, draft, 256)
             output = []
             for i, frame in enumerate(frames):
-                angle = 15 + i * 360 / len(frames) if st.get("animated_pointer") else 15
-                if i == 0 or st.get('animated_pointer'):
+                angle = 15 + i * 360 / len(frames) if pointer_moves(st) else 15
+                if i == 0 or pointer_moves(st):
                     pointer, hs = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif,
                                                       spinner_angle_deg=angle, out_size=256)
                 comp, _ = compose_cursor_frame(pointer, hs, frame, anchor_box=anchor)
@@ -1701,6 +1709,19 @@ class StudioService:
             output[0].save(buf, "PNG", save_all=True, append_images=output[1:], loop=0,
                            duration=round(1000 / m.fps), compress_level=2, blend=0)
             return buf.getvalue()
+
+    @staticmethod
+    def _preview_pointer(pdir, m, st, pointer, hotspot, loop=None):
+        key = st["key"]
+        dst = pdir / "previews" / "pointer"
+        dst.mkdir(parents=True, exist_ok=True)
+        image, hs = compose_pointer_only_frame(pointer, hotspot, key, canvas_size=256)
+        if loop:
+            loop[0].save(dst / f"{key}.apng.png", save_all=True, append_images=loop[1:],
+                       loop=0, duration=round(1000 / m.fps), blend=0, compress_level=2)
+        else:
+            image.save(dst / f"{key}.png")
+            image.resize((64, 64), Image.Resampling.LANCZOS).save(dst / f"{key}-64.png")
 
     def build_animated(
         self,
@@ -1761,6 +1782,7 @@ class StudioService:
                     not force
                     and m.animated_hashes.get(key) == cur_hash
                     and pv_gif.is_file()
+                    and (not pointer_moves(st) or (pdir / "previews/pointer" / f"{key}.apng.png").is_file())
                     and m.gif_matches(key, st_gif)
                     and len(list(fdir.glob("f_*.png"))) == m.n_frames
                 ):
@@ -1773,7 +1795,8 @@ class StudioService:
                     chibi_frames, anchor = self._character_loop(pdir, m, st, 256)
                     save_animated_gif(chibi_frames, st_gif, size=200, fps=m.fps, transparent=bool(m.transparent_stickers))
 
-                    is_spin = bool(st.get("animated_pointer", False))
+                    is_spin = pointer_moves(st)
+                    pointer_loop = []
                     frames_c = []
                     hs_256 = (16.0, 16.0)
                     fdir.mkdir(parents=True, exist_ok=True)
@@ -1784,11 +1807,15 @@ class StudioService:
                         ang = (15.0 + i * (360.0 / m.n_frames)) % 360.0 if is_spin else 15.0
                         if i == 0 or is_spin:
                             ptr_im, ptr_hs = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif, spinner_angle_deg=ang, out_size=256)
+                        if is_spin:
+                            pointer_loop.append(compose_pointer_only_frame(ptr_im, ptr_hs, key)[0])
                         comp, hs_256 = compose_cursor_frame(ptr_im, ptr_hs, ch_fr, preset_letter="C", canvas_size=256, anchor_box=anchor)
                         comp.save(fdir / f"f_{i:02d}.png", "PNG")
                         frames_c.append(comp)
 
-                    save_animated_gif(frames_c, pv_gif, size=180, fps=m.fps, transparent=False)
+                    if pointer_loop:
+                        self._preview_pointer(pdir, m, st, ptr_im, ptr_hs, pointer_loop)
+                    save_animated_gif(frames_c, pv_gif, size=180, fps=m.fps, transparent=True)
                     m.animated_hashes[key] = cur_hash
                     m.animated_gif_hashes[key] = sha256_file(st_gif)
                     rendered.append(key)
@@ -1807,7 +1834,7 @@ class StudioService:
                     qa_frame_dir=pdir / "previews",
                 )
 
-            write_interactive_preview_html(pdir / "preview.html", m.display_title, m.states, hotspots_64, has_animated=True)
+            write_interactive_preview_html(pdir / "preview.html", m.display_title, m.states, hotspots_64, has_animated=True, accent=m.palette.get("accent"))
 
             arev = m.compute_animated_revision(pdir)
             m.artifact_versions["animated_built"] = arev
@@ -1862,6 +1889,7 @@ class StudioService:
         payload: Dict[str, Any] = {
             "sprite": sha256_file(sp_p),
             "bframe": sha256_file(b_p) if b_p.is_file() else "",
+            **pointer_revision(key, m.pointer_style),
             "mode": mode,
             "preset": preset,
             "style": m.pointer_style,
@@ -1978,7 +2006,7 @@ class StudioService:
                         def _encode_one(item):
                             st_i, ck, fp_i = item
                             key_i = str(st_i["key"])
-                            is_spin = bool(st_i.get("animated_pointer", False))
+                            is_spin = pointer_moves(st_i)
                             n_out = m.n_frames if (mode_norm == "animated" or is_spin) else 1
                             ch_list = chibi_256_cache[key_i]
                             frames_256: List[Image.Image] = []
@@ -2039,12 +2067,12 @@ class StudioService:
                         _check_cancel(cancel_event)
                         key = str(st["key"])
                         ck = f"win:ptr_only:{key}"
-                        fp = sha256_dict({"style": m.pointer_style, "motif": m.motif, "palette": m.palette, "fps": m.fps, "n_frames": m.n_frames, "key": key})
+                        fp = sha256_dict({"version": POINTER_VERSION, "style": m.pointer_style, "motif": m.motif, "palette": m.palette, "fps": m.fps, "n_frames": m.n_frames, "key": key})
                         ani_p = ptr_dir / str(st["file"])
                         if not force and m.package_hashes.get(ck) == fp and m.output_matches(pdir, ani_p):
                             cached_items.append(ck)
                         else:
-                            is_spin = bool(st.get("animated_pointer", False))
+                            is_spin = pointer_moves(st)
                             n_out = m.n_frames if is_spin else 1
                             frames_256 = []
                             hs_256 = (16.0, 16.0)
@@ -2144,7 +2172,7 @@ class StudioService:
                             if not st.get("mac_ids"):
                                 continue
                             key = str(st["key"])
-                            is_spin = bool(st.get("animated_pointer", False))
+                            is_spin = pointer_moves(st)
                             n_out = m.n_frames if (mode_norm == "animated" or is_spin) else 1
                             ch_list = get_chibi_frames(st, 320)
                             frames_320 = []

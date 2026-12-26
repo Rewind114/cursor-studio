@@ -29,9 +29,15 @@ MOTIONS = {
     "diagonal_right": ("向右上伸展", "Reach up right"),
     "bow": ("鞠躬致意", "Bow"),
     "settle": ("蓄力回弹", "Spring back"),
+    "startle": ("惊呼弹跳", "Startled bounce"),
+    "tremble": ("紧张微颤", "Nervous tremor"),
+    "doze": ("打瞌睡", "Sleepy nod"),
+    "playful": ("俏皮眨眼摇摆", "Winking sway"),
+    "tuft": ("头饰回弹", "Springy tuft"),
     "still": ("身体不动", "Still body"),
 }
-PARTICLES = ("none", "sparkle", "steam", "droplet", "fall_item", "wind_ribbon",
+EYE_STYLES = ("blink", "wink", "sleepy", "glint")
+PARTICLES = ("none", "sweat", "question", "sleep", "heart", "note", "exclaim", "tears", "sparkle", "steam", "droplet", "fall_item", "wind_ribbon",
              "lens_glint", "cross_pop", "beacon_ring")
 
 
@@ -47,6 +53,7 @@ def motion_settings(state):
         "follow_through": state.get("follow_through", True),
         "particle": state.get("particle", "none"),
         "blink": bool(state.get("blink")),
+        "eye_style": state.get("eye_style", "blink"),
         "use_bframe": state.get("use_bframe", True),
     }
 
@@ -59,6 +66,7 @@ def checked_motion(state, changes):
     amount = settings["motion_strength"]
     if (type(amount) is not int or not 0 <= amount <= 150
             or not isinstance(settings["motion_preset"], str) or settings["motion_preset"] not in MOTIONS
+            or settings["eye_style"] not in EYE_STYLES
             or settings["particle"] not in PARTICLES
             or any(type(settings[k]) is not bool for k in ("blink", "follow_through", "use_bframe"))):
         raise ValueError("Invalid motion, strength or effect")
@@ -98,6 +106,7 @@ class MotionRig:
         self.x, self.y = x - cx, y - (eye_y + .21*bh)
         self.head = 1 - _ease((self.y / bh + .12) / .27)
         self.body = 1 - _ease((v - .38) / .6)
+        self.crown = (1 - _ease((v - .045) / .18)) * self.head
         self.sides = _ease((np.abs(u) - .21) / .23) * _ease((v - .36) / .32)
         self.torso = np.exp(-((v - .71) / .16)**2) * (1 - self.head)
         self.hand = np.exp(-((u + .13) / .21)**2 - ((v - .76) / .13)**2) * (1 - self.head)
@@ -152,6 +161,20 @@ class MotionRig:
             lift, zoom, tilt = -.035*bow, -.012*bow, 0.
         elif mode == "settle":
             lift, tilt = .024*s - .011*fast, 0.
+        elif mode == "startle":
+            # Brief anticipation, rapid lift, then a smaller landing compression.
+            lift = .050*((1-c)/2)**5 - .014*s*s
+            tilt, arm_y = 1.6*s, -lift*.37
+        elif mode == "tremble":
+            sway = .008 * math.sin(5*phase) * (.7 - .3*c)
+            tilt, lift = -.42*math.sin(5*phase-.4), .004*double
+        elif mode == "doze":
+            dip = ((1-c)/2)**2
+            lift, tilt, zoom = -.038*dip, 3.4*dip, -.014*dip
+        elif mode == "playful":
+            sway, tilt, lift = .026*s, 3.8*math.sin(phase-.32), -.009*double
+        elif mode == "tuft":
+            lift, tilt = .012*s, 1.1*s
         elif mode == "still":
             return self.xx, self.yy
 
@@ -163,6 +186,10 @@ class MotionRig:
         dx -= self.unit*(sway*self.body + arm_x*self.hand)
         dy += self.unit*(lift*self.body - arm_y*self.hand)
         dx += self.x*(.65*lift - stretch)*self.torso
+        if mode == "tuft":
+            # Delayed secondary motion fades out above the eyes.
+            dx -= self.unit*.025*math.sin(phase-.85)*self.crown
+            dy += self.unit*.014*math.sin(2*phase-1.2)*self.crown
         if self.settings["follow_through"]:
             lag = math.sin(phase - .68) - s
             if mode in ("busy_wiggle", "no_shake"):

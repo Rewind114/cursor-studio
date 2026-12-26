@@ -2,6 +2,14 @@
 
 All notable changes to Cursor Studio are documented in this file.
 
+## [1.0.0rc9] — Local release candidate
+
+- MotionRig v4 adds five reactions, four eye expressions and seven comic effects. Eye marks take priority over automatic detection.
+- Eight pointer styles include writing tools, precision sights and busy indicators. Their animation keeps the click position fixed.
+- Bilingual prompts emphasize expressive chest-up poses. A second eye detector looks for small irises and a new optional import switch removes enclosed green remnants.
+- The offline workbench includes style previews, simpler verification results and an improved hotspot editor. The local gallery combines a 17-state grid, pointer-only mode, close-up carousel and light/dark backgrounds.
+- Rebuild and review static and animated previews before repackaging older projects. Earlier artwork and manual eye marks are retained.
+
 ## [1.0.0rc8] — Local release candidate
 
 - **Grounded 2D Motion Engine (`v3`) & Interactive Preview**: Replaced ad-hoc warps with `MotionRig` (periodic anchored displacement field with rigid head, follow-through sides, and zero-shift particle anchoring via `anchor_box`), staggered golden-ratio blink timings, and an interactive Step 4 motion editor with live in-memory APNG trial previews (`POST /motion-preview`) and per-state motion/strength/particle/blink controls.

@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <code>Version: 1.0.0rc8</code> ·
+  <code>Version: 1.0.0rc9</code> ·
   <code>Python 3.10 – 3.13</code> ·
   <code>License: MIT</code> ·
   <code>Windows (.ani) & macOS (.cape)</code> ·
@@ -127,7 +127,7 @@ If RC7 flags an older animation as stale, rebuild and approve it once.
 
 No Python, no Node.js, no Git, and no administrator privileges required:
 
-1. Download `Cursor-Studio-v1.0.0rc8-Windows-x64.zip` from the release artifacts.
+1. Download `Cursor-Studio-v1.0.0rc9-Windows-x64.zip` from the release artifacts.
 2. Extract the entire ZIP to any local folder (Unicode and spaces are supported).
 3. Double-click **`CursorStudio.exe`** — the local Web Workbench opens automatically in your browser.
 4. Click **Quit** in the top-right header (or press `Ctrl+C` in the console window) when finished.
@@ -194,7 +194,7 @@ See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md) for complete technic
 
 ## Optional Advanced AI Adapters
 
-Optional adapters are configured in [.env.example](.env.example). Remote image transfers require `--confirm-upload`. Paid requests separately require `--confirm-paid`. The workbench asks for each permission independently. See [Privacy](PRIVACY.md).
+Optional adapters are configured in [.env.example](.env.example). Remote image transfers require `--confirm-upload`. Paid requests separately require `--confirm-paid`. Use the CLI for optional adapters. The workbench offers the offline workflow. See [Privacy](PRIVACY.md).
 
 ## License & Notices
 

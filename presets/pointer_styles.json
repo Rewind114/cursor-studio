@@ -1,33 +1,77 @@
 {
   "styles": {
     "chibi_bold": {
-      "name": "可爱粗描边 Q 版风",
-      "description": "圆润粗深色外描边、温暖底色与主题强调色，适合二次元/萌宠/Q版角色",
+      "name": "可爱粗描边",
+      "name_en": "Chibi Bold",
+      "description": "圆润粗深色外描边、温暖底色与主题强调色，百搭二次元/萌宠/Q版角色",
+      "description_en": "Rounded bold outline with warm fill and accent motif — fits chibi, anime & mascots.",
       "stroke_ratio": 1.0,
       "corner_roundness": 1.0,
       "motif": "star"
     },
     "flat_clean": {
-      "name": "极简轻扁平风",
-      "description": "更纤细利落的描边与清爽现代圆角，适合极简插画或头像",
+      "name": "简约扁平",
+      "name_en": "Flat Clean",
+      "description": "纤细利落描边与清爽现代圆角，适合极简插画、头像与日常办公",
+      "description_en": "Crisp thin stroke with clean modern corners — great for minimal art & everyday desktop use.",
       "stroke_ratio": 0.65,
       "corner_roundness": 0.75,
       "motif": "dot"
     },
     "tech_sharp": {
-      "name": "锐利科技/赛博风",
-      "description": "利落折角与几何高亮，适合机甲、科幻、电竞或冷色调角色",
+      "name": "锐利机甲",
+      "name_en": "Tech Sharp",
+      "description": "硬朗折角与几何金属高光，适合机甲、科幻、电竞或冷色调角色",
+      "description_en": "Sharp angular silhouette with geometric highlights — ideal for sci-fi, mecha & esports themes.",
       "stroke_ratio": 0.75,
-      "corner_roundness": 0.25,
+      "corner_roundness": 0.18,
       "motif": "diamond"
     },
     "pixel_retro": {
-      "name": "复古像素风",
-      "description": "阶梯像素化轮廓与硬朗颗粒质感，适合像素风角色与游戏同人",
-      "stroke_ratio": 0.9,
+      "name": "复古像素",
+      "name_en": "Pixel Retro",
+      "description": "阶梯像素化轮廓与硬朗颗粒质感，适合像素风角色与复古游戏同人",
+      "description_en": "Crisp stepped pixel-art edges — matches retro games and pixel-art sprites.",
+      "stroke_ratio": 0.95,
       "corner_roundness": 0.3,
       "motif": "star",
-      "pixelate_grid": 24
+      "pixelate_grid": 26
+    },
+    "pastel_bubble": {
+      "name": "奶油软糖",
+      "name_en": "Pastel Bubble",
+      "description": "圆鼓鼓软萌轮廓配奶油柔光高光点，适合少女、甜系、毛绒与萌宠角色",
+      "description_en": "Plump marshmallow contour with glossy bubble speculars — soft pastel & cute themes.",
+      "stroke_ratio": 0.92,
+      "corner_roundness": 1.35,
+      "motif": "petal"
+    },
+    "ink_brush": {
+      "name": "国风墨韵",
+      "name_en": "Ink Brush",
+      "description": "修长剑锋折角、浓墨外框与宣纸描金细节，适合古风、仙侠、汉服与国漫角色",
+      "description_en": "Slender calligraphic blade with ink contour and gilded trim — ideal for traditional ink & xianxia themes.",
+      "stroke_ratio": 0.85,
+      "corner_roundness": 0.35,
+      "motif": "wheat"
+    },
+    "neon_cyber": {
+      "name": "霓虹电光",
+      "name_en": "Neon Cyber",
+      "description": "深邃暗夜内核搭配双层荧光霓虹描边，适合暗色桌面、赛博与电竞风格",
+      "description_en": "Obsidian core with luminous neon rim glow — stands out sharply on both dark and light screens.",
+      "stroke_ratio": 0.82,
+      "corner_roundness": 0.24,
+      "motif": "diamond"
+    },
+    "crystal_gem": {
+      "name": "晶钻魔法",
+      "name_en": "Crystal Gem",
+      "description": "多面体宝石明暗切面与星芒高光，适合魔法少女、精灵与华丽幻想角色",
+      "description_en": "Two-tone faceted crystal bevels with star sparkle — magical girl, fantasy & fairy vibes.",
+      "stroke_ratio": 0.78,
+      "corner_roundness": 0.12,
+      "motif": "star"
     }
   },
   "ratio_presets": {

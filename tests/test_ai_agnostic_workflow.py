@@ -51,16 +51,24 @@ def _img_to_b64(path: Path) -> str:
     return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
 
-def test_req_1_2_10_12_default_manual_and_advanced_settings_drawer(monkeypatch):
+def test_req_1_2_10_12_default_manual_and_offline_workbench_ui(monkeypatch):
     monkeypatch.delenv("CURSOR_STUDIO_PROVIDER", raising=False)
     assert get_default_provider_name() == "manual"
 
-    html = (get_web_static_dir() / "index.html").read_text(encoding="utf-8")
-    # Advanced adapters drawer MUST exist and be collapsed by default (no `open` attribute)
-    assert '<details class="adv-drawer" id="advanced-providers-drawer">' in html
-    assert "用户有什么 AI，就使用什么 AI" in html
-    assert "不会自动上传您的图片" in html
+    static_dir = get_web_static_dir()
+    html = (static_dir / "index.html").read_text(encoding="utf-8")
+    js = (static_dir / "studio.js").read_text(encoding="utf-8")
+    # Web Workbench is pure local offline: external API connector UI removed
+    assert 'id="advanced-providers-drawer"' not in html
+    assert 'id="new-provider"' not in html
+    assert 'id="run-pilot"' not in html
+    assert "advanced-providers-drawer" not in js
+    assert 'provider: "manual"' in html
+    assert "默认在本机处理" in html
     assert "dragover" in html and "paste" in html
+    # Plain-language verification cards + collapsed technical details + interactive hotspot backdrop/click
+    assert "verify.files_title" in html and "verify-tech" in html
+    assert "toggleHotspotBackdrop()" in html and "onHotspotPadClick(" in html
 
 
 def test_req_3_4_6_bilingual_prompt_engine_and_task_pack_zip(tmp_path: Path):
@@ -307,6 +315,84 @@ def test_req_7_9_direct_17_sprites_bframe_and_web_validation(tmp_path: Path):
         with pytest.raises(urllib.error.HTTPError) as ei2:
             urllib.request.urlopen(req_bad_img)
         assert ei2.value.code == 422
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_eight_pointer_styles_distinct_and_live_preview_api(tmp_path: Path):
+    from cursor_studio.core.pointer_engine import POINTER_HOTSPOTS_256, render_pointer_icon
+    from cursor_studio.prompts.engine import VALID_STYLES
+
+    expected = {
+        "chibi_bold",
+        "flat_clean",
+        "tech_sharp",
+        "pixel_retro",
+        "pastel_bubble",
+        "ink_brush",
+        "neon_cyber",
+        "crystal_gem",
+    }
+    assert set(VALID_STYLES) == expected
+
+    # All 8 styles render non-empty, visually distinct Normal cursors and valid 17-state icons
+    pal = {"outline": "#1D2038", "fill": "#FAF2D6", "accent": "#E0B24C", "accent_dark": "#C48E2E", "highlight": "#FFFBF0"}
+    normal_arrays = {}
+    for style in VALID_STYLES:
+        im, hs = render_pointer_icon("Normal", pal, style_name=style, motif="star", out_size=96)
+        assert im.size == (96, 96) and im.mode == "RGBA"
+        arr = np.asarray(im)
+        assert int((arr[:, :, 3] > 20).sum()) > 400
+        assert hs == pytest.approx((POINTER_HOTSPOTS_256["Normal"][0] * 96 / 256.0, POINTER_HOTSPOTS_256["Normal"][1] * 96 / 256.0))
+        normal_arrays[style] = arr
+        # Spot-check additional states including non-arrow shapes
+        for st_key in ("Help", "Busy", "HandWriting", "Move", "Link"):
+            im2, hs2 = render_pointer_icon(st_key, pal, style_name=style, motif="star", out_size=64)
+            assert im2.size == (64, 64) and int((np.asarray(im2)[:, :, 3] > 20).sum()) > 120
+            assert hs2 == pytest.approx((POINTER_HOTSPOTS_256[st_key][0] * 64 / 256.0, POINTER_HOTSPOTS_256[st_key][1] * 64 / 256.0))
+
+    # Every pair of the 8 styles must differ meaningfully in pixels
+    keys = list(VALID_STYLES)
+    for i in range(len(keys)):
+        for j in range(i + 1, len(keys)):
+            diff = np.abs(normal_arrays[keys[i]].astype(np.int16) - normal_arrays[keys[j]].astype(np.int16))
+            changed = int((diff.max(axis=2) > 12).sum())
+            assert changed > 40, f"Styles {keys[i]} and {keys[j]} look too similar ({changed} differing px)"
+
+    # Web UI + locales expose all 8 styles
+    static_dir = get_web_static_dir()
+    html = (static_dir / "index.html").read_text(encoding="utf-8")
+    for style in VALID_STYLES:
+        assert style in html
+    for loc_name in ("zh-CN.json", "en-US.json"):
+        loc = json.loads((static_dir / "locales" / loc_name).read_text(encoding="utf-8"))
+        for idx in range(len(VALID_STYLES)):
+            assert loc.get(f"new-style.{idx}"), f"Missing new-style.{idx} in {loc_name}"
+
+    # HTTP /api/meta catalog + /api/style-preview PNG rendering
+    server = create_server(host="127.0.0.1", port=0, projects_root=tmp_path)
+    port = server.server_address[1]
+    th = threading.Thread(target=server.serve_forever, daemon=True)
+    th.start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        st_m, meta = _http_json(f"{base}/api/meta")
+        assert st_m == 200
+        styles_map = meta["styles"]["styles"]
+        assert set(styles_map.keys()) == expected
+        for st_key, meta_entry in styles_map.items():
+            assert meta_entry.get("name") and meta_entry.get("name_en")
+            assert meta_entry.get("description") and meta_entry.get("description_en")
+        for style in VALID_STYLES:
+            with urllib.request.urlopen(f"{base}/api/style-preview?style={style}&motif=star&size=64") as r:
+                raw = r.read()
+                assert r.status == 200 and raw[:8] == b"\x89PNG\r\n\x1a\n"
+                im = Image.open(io.BytesIO(raw))
+                assert im.size == (64, 64)
+        # Invalid style/color safely falls back instead of 500
+        with urllib.request.urlopen(f"{base}/api/style-preview?style=unknown&outline=bad&size=64") as r:
+            assert r.status == 200 and r.read()[:8] == b"\x89PNG\r\n\x1a\n"
     finally:
         server.shutdown()
         server.server_close()

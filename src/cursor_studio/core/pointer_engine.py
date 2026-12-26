@@ -1,7 +1,8 @@
 """
 Parameterized multi-style 17-state vector pointer renderer.
-Supports 4 built-in styles (chibi_bold, flat_clean, tech_sharp, pixel_retro),
-arbitrary theme palettes, 6 embedded motifs (star, wheat, paw, petal, diamond, dot),
+Supports 8 built-in styles (chibi_bold, flat_clean, tech_sharp, pixel_retro,
+pastel_bubble, ink_brush, neon_cyber, crystal_gem), arbitrary theme palettes,
+6 embedded motifs (star, wheat, paw, petal, diamond, dot),
 and smooth clockwise spinner rotation for Working (#3) and Busy (#4).
 """
 
@@ -9,11 +10,32 @@ from __future__ import annotations
 
 import math
 from typing import Dict, List, Tuple
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 from cursor_studio.core.palette import hex_to_rgba
 
 MASTER_PTR = 256  # Pointer rendered tightly inside a 256x256 local coordinate box
+
+
+def _mix_rgba(c1: Tuple[int, int, int, int], c2: Tuple[int, int, int, int], t: float) -> Tuple[int, int, int, int]:
+    t = max(0.0, min(1.0, t))
+    return (
+        int(round(c1[0] * (1.0 - t) + c2[0] * t)),
+        int(round(c1[1] * (1.0 - t) + c2[1] * t)),
+        int(round(c1[2] * (1.0 - t) + c2[2] * t)),
+        int(round(c1[3] * (1.0 - t) + c2[3] * t)),
+    )
+
+
+def _draw_sparkle(draw: ImageDraw.ImageDraw, cx: float, cy: float, r: float, color: Tuple[int, int, int, int]) -> None:
+    ir = r * 0.24
+    pts = [
+        (cx, cy - r), (cx + ir, cy - ir),
+        (cx + r, cy), (cx + ir, cy + ir),
+        (cx, cy + r), (cx - ir, cy + ir),
+        (cx - r, cy), (cx - ir, cy - ir),
+    ]
+    draw.polygon(pts, fill=color)
 
 
 def _rot(px: float, py: float, cx: float, cy: float, angle_deg: float) -> Tuple[float, float]:
@@ -155,6 +177,21 @@ POINTER_HOTSPOTS_256: Dict[str, Tuple[float, float]] = {
 }
 
 
+POINTER_VERSION = 2
+
+
+def pointer_revision(key, style):
+    # Keep unchanged RC8 static cache entries usable for the original styles.
+    if key in ("Busy", "Precision", "HandWriting") or style in (
+            "pastel_bubble", "ink_brush", "neon_cyber", "crystal_gem"):
+        return {"pointer_version": POINTER_VERSION}
+    return {}
+
+
+def pointer_moves(state):
+    return state["key"] in ("HandWriting", "Precision") or bool(state.get("animated_pointer"))
+
+
 def render_pointer_icon(
     state_key: str,
     palette: Dict[str, object],
@@ -169,10 +206,14 @@ def render_pointer_icon(
     - exact hotspot (hx, hy) in `out_size` pixel coordinates
     """
     style_cfg = {
-        "chibi_bold":  (1.00, 1.00, 0),
-        "flat_clean":  (0.65, 0.75, 0),
-        "tech_sharp":  (0.75, 0.20, 0),
-        "pixel_retro": (0.95, 0.30, 26),
+        "chibi_bold":    (1.00, 1.00, 0),
+        "flat_clean":    (0.65, 0.75, 0),
+        "tech_sharp":    (0.75, 0.18, 0),
+        "pixel_retro":   (0.95, 0.30, 26),
+        "pastel_bubble": (0.92, 1.32, 0),
+        "ink_brush":     (0.85, 0.34, 0),
+        "neon_cyber":    (0.84, 0.22, 0),
+        "crystal_gem":   (0.78, 0.10, 0),
     }.get(style_name, (1.00, 1.00, 0))
     stroke_mul, roundness, pixel_grid = style_cfg
 
@@ -182,6 +223,30 @@ def render_pointer_icon(
     accent_dark = hex_to_rgba(str(palette.get("accent_dark", "#C48E2E")))
     hi = hex_to_rgba(str(palette.get("highlight", "#FFFBF0")))
 
+    # Style-specific palette treatments for rich visual distinction
+    neon_rim = accent
+    if style_name == "pastel_bubble":
+        outline = _mix_rgba(outline, accent_dark, 0.36)
+        fill = _mix_rgba(fill, (255, 255, 255, 255), 0.42)
+        accent = _mix_rgba(accent, (255, 240, 248, 255), 0.26)
+        hi = (255, 255, 255, 245)
+    elif style_name == "ink_brush":
+        outline = _mix_rgba((24, 24, 34, 255), outline, 0.55)
+        fill = _mix_rgba((250, 246, 236, 255), fill, 0.55)
+        # Preserve the character's chosen accent & accent_dark hues cleanly (no muddy hue mixing);
+        # gilded antique-gold is applied separately to the inner calligraphy hairline trim.
+        ink_gold = (204, 164, 82, 255)
+    elif style_name == "neon_cyber":
+        neon_rim = _mix_rgba(accent, (110, 245, 255, 255), 0.34)
+        outline = neon_rim
+        fill = (22, 26, 46, 255)
+        accent = _mix_rgba(neon_rim, (255, 255, 255, 255), 0.16)
+        accent_dark = _mix_rgba(neon_rim, (255, 255, 255, 255), 0.42)
+        hi = (36, 42, 72, 255)
+    elif style_name == "crystal_gem":
+        fill = _mix_rgba(fill, (236, 246, 255, 255), 0.45)
+        hi = (255, 255, 255, 245)
+
     # Draw at 512x512 (2x of 256 local box) for crisp anti-aliasing
     S = 512
     stroke = max(6, int(round(18 * stroke_mul)))
@@ -189,20 +254,82 @@ def render_pointer_icon(
     draw = ImageDraw.Draw(img)
 
     def draw_arrow(ox=0.0, oy=0.0, sc=1.0):
-        verts = [(ox + x * sc, oy + y * sc) for x, y in [(44, 28), (398, 256), (210, 294), (62, 434)]]
-        poly = _rounded_poly(verts, [20 * sc, 36 * sc, 54 * sc, 36 * sc], roundness)
+        if style_name == "ink_brush":
+            raw_verts = [(40, 22), (414, 238), (222, 274), (176, 326), (78, 446)]
+            raw_radii = [10, 22, 26, 28, 16]
+        elif style_name == "crystal_gem":
+            raw_verts = [(42, 24), (406, 244), (220, 286), (66, 438)]
+            raw_radii = [8, 12, 14, 10]
+        elif style_name == "pastel_bubble":
+            raw_verts = [(52, 34), (392, 254), (218, 302), (74, 428)]
+            raw_radii = [34, 48, 66, 48]
+        else:
+            raw_verts = [(44, 28), (398, 256), (210, 294), (62, 434)]
+            raw_radii = [20, 36, 54, 36]
+        verts = [(ox + x * sc, oy + y * sc) for x, y in raw_verts]
+        poly = _rounded_poly(verts, [r * sc for r in raw_radii], roundness)
         draw.polygon(poly, fill=outline)
         _draw_thick_poly(draw, poly, int(stroke * 1.9 * sc), outline, closed=True)
         draw.polygon(poly, fill=fill)
-        # Inner accent bevel along bottom edge
-        bevel = _rounded_poly(
-            [(ox + x * sc, oy + y * sc) for x, y in [(78, 392), (206, 272), (356, 248), (356, 266), (210, 294), (72, 416)]],
-            [16 * sc] * 6,
-            roundness,
-        )
-        draw.polygon(bevel, fill=accent)
-        _draw_thick_poly(draw, poly, int(stroke * 1.15 * sc), outline, closed=True)
-        _draw_motif(draw, motif, ox + 165 * sc, oy + 225 * sc, scale=2.1 * sc, color=accent_dark)
+
+        if style_name == "crystal_gem":
+            # Two-tone crystalline split facet along the main diagonal spine
+            tip = (ox + 42 * sc, oy + 24 * sc)
+            right_v = (ox + 406 * sc, oy + 244 * sc)
+            mid_v = (ox + 220 * sc, oy + 286 * sc)
+            bot_v = (ox + 66 * sc, oy + 438 * sc)
+            light_facet = _mix_rgba(fill, (255, 255, 255, 255), 0.55)
+            gem_facet = _mix_rgba(fill, accent, 0.42)
+            deep_facet = _mix_rgba(accent, accent_dark, 0.35)
+            draw.polygon([tip, right_v, mid_v], fill=light_facet)
+            draw.polygon([tip, mid_v, bot_v], fill=gem_facet)
+            draw.polygon([(ox + 78 * sc, oy + 412 * sc), mid_v, right_v, (ox + 356 * sc, oy + 244 * sc), (ox + 216 * sc, oy + 272 * sc)], fill=deep_facet)
+            draw.line([tip, mid_v], fill=(255, 255, 255, 235), width=max(3, int(7 * sc)))
+            _draw_thick_poly(draw, poly, int(stroke * 1.1 * sc), outline, closed=True)
+            _draw_motif(draw, motif, ox + 158 * sc, oy + 228 * sc, scale=1.95 * sc, color=accent_dark)
+            _draw_sparkle(draw, ox + 106 * sc, oy + 106 * sc, 24 * sc, (255, 255, 255, 250))
+        elif style_name == "neon_cyber":
+            # Dark obsidian core + bright neon bevel + luminous rim + crisp white inner hairline
+            inner_bevel = _rounded_poly(
+                [(ox + x * sc, oy + y * sc) for x, y in [(78, 392), (206, 272), (356, 248), (356, 266), (210, 294), (72, 416)]],
+                [14 * sc] * 6,
+                roundness,
+            )
+            draw.polygon(inner_bevel, fill=_mix_rgba(fill, neon_rim, 0.42))
+            _draw_thick_poly(draw, poly, int(stroke * 1.25 * sc), neon_rim, closed=True)
+            _draw_thick_poly(draw, poly, max(3, int(stroke * 0.36 * sc)), (240, 252, 255, 255), closed=True)
+            _draw_motif(draw, motif, ox + 165 * sc, oy + 225 * sc, scale=2.1 * sc, color=neon_rim)
+        elif style_name == "ink_brush":
+            # Gilded double hairline inside Xuan-paper blade + vibrant character accent motif
+            inset = [(ox + x * sc, oy + y * sc) for x, y in [(76, 68), (354, 234), (214, 260), (168, 304), (96, 392)]]
+            _draw_thick_poly(draw, _rounded_poly(inset, [8 * sc] * 5, roundness), max(3, int(7 * sc)), ink_gold, closed=True)
+            _draw_thick_poly(draw, poly, int(stroke * 1.15 * sc), outline, closed=True)
+            _draw_motif(draw, motif, ox + 162 * sc, oy + 222 * sc, scale=2.05 * sc, color=accent)
+        elif style_name == "pastel_bubble":
+            # Soft candy inner blush + glossy bubble pill highlight
+            bevel = _rounded_poly(
+                [(ox + x * sc, oy + y * sc) for x, y in [(84, 386), (212, 278), (346, 252), (346, 272), (218, 302), (82, 412)]],
+                [24 * sc] * 6,
+                roundness,
+            )
+            draw.polygon(bevel, fill=accent)
+            _draw_capsule(draw, (ox + 102 * sc, oy + 96 * sc), (ox + 186 * sc, oy + 146 * sc), 18 * sc, (255, 255, 255, 235))
+            r_dot = 10 * sc
+            draw.ellipse([ox + 216 * sc - r_dot, oy + 166 * sc - r_dot, ox + 216 * sc + r_dot, oy + 166 * sc + r_dot], fill=(255, 255, 255, 235))
+            _draw_thick_poly(draw, poly, int(stroke * 1.15 * sc), outline, closed=True)
+            _draw_motif(draw, motif, ox + 164 * sc, oy + 236 * sc, scale=2.0 * sc, color=accent_dark)
+        else:
+            # Inner accent bevel along bottom edge (classic chibi_bold / flat_clean / tech_sharp / pixel_retro)
+            bevel = _rounded_poly(
+                [(ox + x * sc, oy + y * sc) for x, y in [(78, 392), (206, 272), (356, 248), (356, 266), (210, 294), (72, 416)]],
+                [16 * sc] * 6,
+                roundness,
+            )
+            draw.polygon(bevel, fill=accent)
+            if style_name == "tech_sharp":
+                draw.line([(ox + 68 * sc, oy + 62 * sc), (ox + 266 * sc, oy + 186 * sc)], fill=hi, width=max(3, int(8 * sc)))
+            _draw_thick_poly(draw, poly, int(stroke * 1.15 * sc), outline, closed=True)
+            _draw_motif(draw, motif, ox + 165 * sc, oy + 225 * sc, scale=2.1 * sc, color=accent_dark)
 
     def draw_ring(cx, cy, ro, ri, start_deg, span_deg, m_scale, ow):
         draw.ellipse([cx - ro - ow * 0.5, cy - ro - ow * 0.5, cx + ro + ow * 0.5, cy + ro + ow * 0.5], fill=outline)
@@ -288,23 +415,69 @@ def render_pointer_icon(
         draw_arrow(-14, 0, 0.90)
         draw_ring(410, 128, 86, 56, spinner_angle_deg, 130.0, 1.05, max(5, int(stroke * 0.7)))
     elif state_key == "Busy":
-        draw_ring(256, 256, 206, 136, spinner_angle_deg, 135.0, 2.55, stroke)
+        # The center stays registered while the outer indicator travels.
+        segments = {"tech_sharp": 8, "pixel_retro": 12, "neon_cyber": 3,
+                    "crystal_gem": 6, "pastel_bubble": 9}.get(style_name)
+        if segments:
+            draw.ellipse((97, 97, 415, 415), fill=fill, outline=outline, width=stroke)
+            for i in range(segments):
+                angle = spinner_angle_deg + i*360/segments
+                color = accent if i < max(1, segments//3) else fill
+                if style_name in ("tech_sharp", "neon_cyber"):
+                    for width, ink in ((64, outline), (38, color)):
+                        inset = 52 + (64-width)//2
+                        draw.arc((inset, inset, S-inset, S-inset), angle, angle+316/segments,
+                                 fill=ink, width=width)
+                else:
+                    x, y = _rot(440, 256, 256, 256, angle)
+                    size = 43 if i == 0 else 33
+                    if style_name == "crystal_gem":
+                        poly = [(x-size,y),(x,y-size),(x+size,y),(x,y+size)]
+                        draw.polygon(poly, fill=color, outline=outline, width=10)
+                    else:
+                        draw.rounded_rectangle((x-size,y-size,x+size,y+size),
+                                               1 if pixel_grid else size, color, outline, 11)
+            _draw_motif(draw, motif, 256, 256, scale=2.2, color=accent_dark)
+        elif style_name == "ink_brush":
+            for j in range(90):
+                x, y = _rot(429, 256, 256, 256, spinner_angle_deg+j*3.8)
+                radius = 4 + .42*j
+                draw.ellipse((x-radius,y-radius,x+radius,y+radius), fill=outline if j<74 else accent)
+            _draw_motif(draw, motif, 256, 256, scale=2.4, color=ink_gold)
+        elif style_name == "flat_clean":
+            draw.arc((54,54,458,458), spinner_angle_deg, spinner_angle_deg+285, outline, 58)
+            draw.arc((64,64,448,448), spinner_angle_deg+3, spinner_angle_deg+282, accent, 38)
+        else:
+            draw_ring(256, 256, 206, 136, spinner_angle_deg, 135.0, 2.55, stroke)
     elif state_key == "Precision":
-        cx, cy, half, ah, pad = 256, 256, 210, 48, stroke * 0.95
-        r_c = int(34 * max(0.25, roundness))
-        draw.rounded_rectangle([cx - ah - pad, cy - half - pad, cx + ah + pad, cy + half + pad], radius=int(r_c + pad * 0.5), fill=outline)
-        draw.rounded_rectangle([cx - half - pad, cy - ah - pad, cx + half + pad, cy + ah + pad], radius=int(r_c + pad * 0.5), fill=outline)
-        draw.rounded_rectangle([cx - ah, cy - half, cx + ah, cy + half], radius=r_c, fill=fill)
-        draw.rounded_rectangle([cx - half, cy - ah, cx + half, cy + ah], radius=r_c, fill=fill)
-        cap = 66
-        for box in [
-            [cx - ah, cy - half, cx + ah, cy - half + cap],
-            [cx - ah, cy + half - cap, cx + ah, cy + half],
-            [cx - half, cy - ah, cx - half + cap, cy + ah],
-            [cx + half - cap, cy - ah, cx + half, cy + ah],
-        ]:
-            draw.rounded_rectangle(box, radius=max(4, r_c - 6), fill=accent)
-        draw.rectangle([cx - ah, cy - ah, cx + ah, cy + ah], fill=accent)
+        pulse = math.sin(math.radians(spinner_angle_deg-15))
+        for angle in range(0, 360, 90):
+            def axis(u, v):
+                return _rot(256+u, 256+v, 256, 256, angle)
+
+            reach = 190 + 21*pulse
+            if style_name in ("tech_sharp", "neon_cyber"):
+                edge = reach*.81
+                pts = [axis(edge, 48), axis(edge, edge), axis(48, edge)]
+                for width, color in ((58, outline), (31, fill)):
+                    draw.line(pts, fill=color, width=width, joint="curve")
+                if style_name == "neon_cyber":
+                    draw.line([axis(65,0),axis(reach,0)], fill=accent, width=22)
+            elif style_name in ("ink_brush", "crystal_gem"):
+                pts = [axis(46,0),axis(reach*.72,-44),axis(reach+18,0),axis(reach*.72,44)]
+                draw.polygon(pts, fill=accent, outline=outline, width=12)
+                draw.line([axis(68,0),axis(reach-9,0)], fill=hi, width=9)
+                if style_name == "ink_brush":
+                    draw.arc((118,118,394,394), angle+12, angle+70, ink_gold, 16)
+            else:
+                width = 48 if style_name == "flat_clean" else 81
+                for thickness, color in ((width+2*stroke, outline), (width, fill)):
+                    draw.line([axis(36,0),axis(reach,0)], color, thickness)
+                x,y = axis(reach-22,0)
+                rad = 46 if style_name == "pastel_bubble" else width//2
+                draw.rounded_rectangle((x-rad,y-rad,x+rad,y+rad),
+                                       rad if roundness >= 1 else 1, accent, outline, 10)
+        draw.ellipse((226,226,286,286), fill=accent, outline=outline, width=11)
     elif state_key == "Text":
         cx, cy, hh, sw, fw, fh, pad = 256, 256, 212, 36, 114, 62, stroke * 0.95
         r_c = int(26 * max(0.25, roundness))
@@ -315,20 +488,46 @@ def render_pointer_icon(
         draw.rounded_rectangle([cx - fw, cy - hh, cx + fw, cy - hh + fh], radius=max(4, r_c - 6), fill=accent)
         draw.rounded_rectangle([cx - fw, cy + hh - fh, cx + fw, cy + hh], radius=max(4, r_c - 6), fill=accent)
     elif state_key == "HandWriting":
-        cx, cy, ang, hw = 256.0, 256.0, 45.0, 68.0
-        raw = [(-268, 0), (-140, -hw), (252, -hw), (252, hw), (-140, hw)]
-        verts = [_rot(cx + x, cy + y, cx, cy, ang) for x, y in raw]
-        poly = _rounded_poly(verts, [12, 16, 44, 44, 16], roundness)
-        draw.polygon(poly, fill=outline)
-        _draw_thick_poly(draw, poly, int(stroke * 1.85), outline, closed=True)
-        draw.polygon(poly, fill=fill)
-        barrel = _rounded_poly([_rot(cx + x, cy + y, cx, cy, ang) for x, y in [(-140, -hw), (252, -hw), (252, hw), (-140, hw)]], [4, 44, 44, 4], roundness)
-        draw.polygon(barrel, fill=accent)
-        draw.polygon([_rot(cx + x, cy + y, cx, cy, ang) for x, y in [(-268, 0), (-210, -32), (-210, 32)]], fill=outline)
-        draw.polygon([_rot(cx + x, cy + y, cx, cy, ang) for x, y in [(140, -hw), (190, -hw), (190, hw), (140, hw)]], fill=outline)
-        _draw_capsule(draw, _rot(cx - 140, cy - hw, cx, cy, ang), _rot(cx - 140, cy + hw, cx, cy, ang), stroke * 0.7, outline)
-        _draw_thick_poly(draw, poly, int(stroke * 1.1), outline, closed=True)
-        _draw_motif(draw, motif, cx, cy, scale=1.6, color=hi, angle_deg=ang + 180)
+        # In the 2x drawing space the nib is always at (28,28). Only the barrel glints.
+        def pen(u, v):
+            return _rot(28+u, 28+v, 28, 28, 45)
+
+        def shape(vertices, color):
+            draw.polygon([pen(u,v) for u,v in vertices], fill=color, outline=outline, width=stroke)
+
+        radius = {"flat_clean": 46, "tech_sharp": 58, "pixel_retro": 78,
+                  "pastel_bubble": 89, "ink_brush": 49, "neon_cyber": 62,
+                  "crystal_gem": 76}.get(style_name, 72)
+        if style_name == "ink_brush":
+            hair = _bezier_quad(pen(0,0), pen(185,-166), pen(240,0))
+            hair += _bezier_quad(pen(240,0), pen(115,145), pen(0,0))
+            draw.polygon(hair, fill=outline)
+            draw.line([pen(80,-18),pen(136,-42),pen(188,-26)], fill=ink_gold, width=13)
+            start = 190
+        else:
+            start = 131
+            shape([(0,0),(start,-radius),(start,radius)], fill)
+            draw.polygon([pen(0,0),pen(60,-31),pen(60,31)], fill=outline)
+        if style_name in ("tech_sharp","neon_cyber","crystal_gem"):
+            shape([(start,0),(start+53,-radius),(484,-radius),(584,0),(484,radius),
+                   (start+53,radius)], fill)
+            shape([(start+24,0),(274,-radius),(540,0),(274,radius)], accent)
+            if style_name == "crystal_gem":
+                draw.polygon([pen(256,0),pen(280,-46),pen(460,0)], fill=hi)
+            else:
+                for offset in (350,405,460):
+                    draw.line([pen(offset,-radius),pen(offset-44,radius)], fill=outline, width=18)
+        else:
+            shape([(start,-radius),(562,-radius),(562,radius),(start,radius)], accent)
+            draw.line([pen(465,-radius),pen(465,radius)], fill=outline, width=28)
+            if style_name == "pastel_bubble":
+                _draw_capsule(draw, pen(504,0), pen(526,0), 185, outline)
+                _draw_capsule(draw, pen(504,0), pen(526,0), 155, fill)
+            if style_name == "chibi_bold":
+                _draw_motif(draw, motif, *pen(310,8), scale=1.65, color=fill)
+        shine = 335 + 86*math.sin(math.radians(spinner_angle_deg-15))
+        _draw_capsule(draw, pen(shine-41,-radius*.48), pen(shine+41,-radius*.48), 21,
+                      (255,255,255,245))
     elif state_key == "Unavailable":
         cx, cy, ro, ri, pad = 256, 256, 200, 134, stroke * 0.55
         draw.ellipse([cx - ro - pad, cy - ro - pad, cx + ro + pad, cy + ro + pad], fill=outline)
@@ -396,6 +595,22 @@ def render_pointer_icon(
         draw.rounded_rectangle([pcx - 18, pcy + 30, pcx + 18, pcy + 64], radius=8, fill=fill)
     else:
         draw_arrow(0, 0, 1.0)
+
+    if style_name == "neon_cyber":
+        # Crisp dark outer halo + vibrant neon glow so cyber icons pop on BOTH light and dark desktops
+        dark_halo = Image.new("RGBA", (S, S), (12, 16, 30, 0))
+        dark_a = img.getchannel("A").filter(ImageFilter.MaxFilter(size=9))
+        dark_halo.putalpha(dark_a.point(lambda v: min(255, int(v * 0.85))))
+        glow_src = Image.new("RGBA", (S, S), (neon_rim[0], neon_rim[1], neon_rim[2], 0))
+        glow_a = img.getchannel("A").filter(ImageFilter.GaussianBlur(radius=11)).point(lambda v: min(255, int(v * 0.52)))
+        glow_src.putalpha(glow_a)
+        glow_src.alpha_composite(dark_halo)
+        glow_src.alpha_composite(img)
+        img = glow_src
+    elif style_name == "crystal_gem" and state_key in ("Busy", "Precision", "Move"):
+        _draw_sparkle(draw, 256, 256, 20, (255, 255, 255, 235))
+    elif style_name == "pastel_bubble" and state_key in ("Busy", "Unavailable"):
+        _draw_capsule(draw, (148, 126), (192, 102), 14, (255, 255, 255, 215))
 
     if pixel_grid > 0:
         # Authentic crisp pixel-art quantization for pixel_retro style

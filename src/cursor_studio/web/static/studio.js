@@ -11,19 +11,6 @@ function showMascot(button) {
   }
 }
 
-document.addEventListener("click", event => {
-  const settings = byId("advanced-providers-drawer");
-  if (settings.open && !settings.contains(event.target)) settings.open = false;
-});
-
-document.addEventListener("keydown", event => {
-  const settings = byId("advanced-providers-drawer");
-  if (event.key === "Escape" && settings.open) {
-    settings.open = false;
-    settings.querySelector("summary").focus();
-  }
-});
-
 function chooseMethod() {
   const quick = byId("method").value === "quick";
   byId("btn-init-project").hidden = quick;
@@ -76,7 +63,6 @@ function syncLanguage() {
   chooseMethod();
   byId("project-select").setAttribute("aria-label", L("打开作品","Open a project"));
   byId("demo-mascot-sel").setAttribute("aria-label", L("选择示例角色","Choose a character"));
-  byId("advanced-providers-drawer").querySelector("summary").title = L("设置","Settings");
   for (const option of byId("demo-mascot-sel").children) option.title = option.textContent.trim();
   if (SOURCE_FILE_OBJ) byId("dz-source-label").textContent = SOURCE_FILE_OBJ.name || L("剪贴板图片", "Pasted picture");
 }
@@ -98,7 +84,9 @@ function syncStudio() {
   byId("btn-animate-inc").hidden = !byId("btn-gate4").disabled || vg.animated_approved;
   byId("pkg-mode").querySelector('[value="animated"]').disabled = !vg.animated_approved;
   byId("gate2-hint").textContent = vg.pilot_approved ? L("试做已确认", "Pilot approved") : "";
-  byId("gate3-hint").textContent = vg.static_approved ? L("静态版已确认", "Static version approved") : "";
+  byId("gate3-hint").textContent = vg.static_approved ? L("静态版已确认", "Static version approved")
+    : (STATUS.counts.static_stickers >= 17 && byId("btn-gate3").disabled
+      ? L("素材已保留，请先更新静态预览。", "Artwork retained. Refresh the static preview first.") : "");
   byId("gate4-hint").textContent = vg.animated_approved
     ? L("动画已确认","Animation approved")
     : byId("btn-gate4").disabled ? L("生成最新预览后再确认", "Build a fresh preview before approval.") : "";
@@ -281,7 +269,6 @@ function syncArtworkPath() {
     ? L("确认试做，去导入动作图", "Approve and import poses")
     : L("确认，用原图制作全套", "Approve and reuse original");
   const waiting = readyForDrawing();
-  byId("run-pilot").hidden = m.provider === "manual";
   const oldPilot = waiting && STATUS.assets.pilot_preview_exists;
   const oldGrid = waiting && STATUS.assets.static_grid_exists && !STATUS.stale_artifacts.static;
   const pending = awaitingSheets();
@@ -423,6 +410,8 @@ function initMotionEditor() {
   picker.value = current;
   byId("motion-kind").replaceChildren(...Object.entries(STATUS.motion_options).map(
     ([id, names]) => new Option(L(...names), id)));
+  byId("motion-eyes").replaceChildren(...["off", ...STATUS.eye_options].map(
+    id => new Option(CS_I18N.t("eyeStyle." + id), id)));
   byId("motion-effect").replaceChildren(...STATUS.particle_options.map(
     id => new Option(CS_I18N.t("particle." + id), id)));
   showMotionState();
@@ -434,7 +423,7 @@ function showMotionState() {
   byId("motion-kind").value = st.motion_preset;
   byId("motion-strength").value = st.motion_strength;
   byId("motion-effect").value = st.particle;
-  byId("motion-blink").checked = st.blink;
+  byId("motion-eyes").value = st.blink ? st.eye_style : "off";
   byId("motion-lag").checked = st.follow_through;
   byId("motion-alt").checked = st.use_bframe;
   byId("motion-alt-label").hidden = !STATUS.bframes_present.includes(key);
@@ -442,14 +431,20 @@ function showMotionState() {
   refreshMotionTrial(key, st);
 }
 
-function editMotion() {
+function editMotion(changedPreset = false) {
+  const eye = byId("motion-eyes");
+  if (changedPreset) {
+    const pairing = {playful:"wink", doze:"sleepy"};
+    eye.value = pairing[byId("motion-kind").value] || eye.value;
+  }
   const key = byId("motion-state").value;
   const original = STATUS.motion_settings[key];
   const draft = {
     motion_preset:byId("motion-kind").value,
     motion_strength:Number(byId("motion-strength").value),
     particle:byId("motion-effect").value,
-    blink:byId("motion-blink").checked,
+    blink:eye.value !== "off",
+    eye_style:eye.value === "off" ? original.eye_style : eye.value,
     follow_through:byId("motion-lag").checked,
     use_bframe:byId("motion-alt").checked
   };
@@ -472,7 +467,7 @@ function refreshMotionTrial(key, settings) {
   byId("motion-reset").disabled = !motionEdits.has(key);
   byId("motion-note").textContent = dirty
     ? L("已调整 " + dirty + " 个动作。点击下方按钮保存并生成动画。", dirty + " edits. Build to save your changes.")
-    : L("切换指针即可单独试播。眨眼需要识别到眼睛。","Select a cursor to try it. Blinking requires detected eyes.");
+    : L("切换指针即可单独试播。眼神和泪光需要先识别或标注双眼。","Select a cursor to try it. Eye effects and tears need detected or marked eyes.");
   byId("anim-preview-area").hidden = !!dirty;
   byId("open-preview-html").hidden = !!dirty;
   byId("btn-gate4").hidden = !!dirty;

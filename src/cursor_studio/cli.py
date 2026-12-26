@@ -15,6 +15,7 @@ from cursor_studio.providers.base import (
     PaidConfirmationRequiredError,
     ProviderAPIError,
 )
+from cursor_studio.prompts.engine import VALID_STYLES
 from cursor_studio.schema import HUMAN_GATE_STAGES, STAGES, StageTransitionError
 from cursor_studio.services import StudioService
 from cursor_studio.sheets import SHEETS
@@ -50,7 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp_init.add_argument("project")
     sp_init.add_argument("--image", type=Path, required=True)
     sp_init.add_argument("--title", default=None)
-    sp_init.add_argument("--style", default="chibi_bold", choices=["chibi_bold", "flat_clean", "tech_sharp", "pixel_retro"])
+    sp_init.add_argument("--style", default="chibi_bold", choices=list(VALID_STYLES))
     sp_init.add_argument("--motif", default="star", choices=["star", "wheat", "paw", "petal", "diamond", "dot"])
     sp_init.add_argument("--provider", default="manual", choices=["manual", "gemini", "openai_compat", "comfyui"])
     sp_init.add_argument("--notes", default="")
@@ -116,6 +117,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp_ia.add_argument("--file", type=Path, required=True)
 
     sp_is = sub.add_parser("import-sprites", help="Directly import 17 existing sticker images from a directory")
+    for parser in (sp_si, sp_is):
+        parser.add_argument("--clean-green", action="store_true", help="Clear tiny enclosed green screen remnants")
     sp_is.add_argument("project")
     sp_is.add_argument("--dir", type=Path, required=True)
     sp_is.add_argument("--prepare-pilot", action="store_true", help="Also generate Stage 1 pilot preview from imported #01/#04")
@@ -183,7 +186,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp_qk.add_argument("image", type=Path)
     sp_qk.add_argument("--name", required=True)
     sp_qk.add_argument("--title", default=None)
-    sp_qk.add_argument("--style", default="chibi_bold", choices=["chibi_bold", "flat_clean", "tech_sharp", "pixel_retro"])
+    sp_qk.add_argument("--style", default="chibi_bold", choices=list(VALID_STYLES))
     sp_qk.add_argument("--motif", default="star", choices=["star", "wheat", "paw", "petal", "diamond", "dot"])
     sp_qk.add_argument("--presets", nargs="+", default=["C"], choices=["A", "B", "C", "D", "E"])
     sp_qk.add_argument("--platforms", nargs="+", default=["windows", "macos"], choices=["windows", "macos"])
@@ -261,7 +264,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
             _print_result(res, args.json)
         elif args.cmd == "static-import":
-            _print_result(svc.import_static_sheet(args.project, args.sheet_key, args.sheet), args.json)
+            _print_result(svc.import_static_sheet(args.project, args.sheet_key, args.sheet, clean_green=args.clean_green), args.json)
         elif args.cmd == "replace-state":
             _print_result(svc.replace_single_state(args.project, args.state, args.image), args.json)
         elif args.cmd == "prompts":
@@ -272,7 +275,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             raw_txt = args.file.read_text(encoding="utf-8")
             _print_result(svc.import_character_analysis(args.project, raw_txt), args.json)
         elif args.cmd == "import-sprites":
-            _print_result(svc.import_existing_17_sprites(args.project, args.dir, also_prepare_pilot=bool(args.prepare_pilot)), args.json)
+            _print_result(svc.import_existing_17_sprites(args.project, args.dir, also_prepare_pilot=bool(args.prepare_pilot), clean_green=args.clean_green), args.json)
         elif args.cmd == "import-bframe":
             _print_result(svc.import_bframe_state(args.project, args.state, args.image), args.json)
         elif args.cmd == "qa":

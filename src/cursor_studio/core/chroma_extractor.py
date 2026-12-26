@@ -22,7 +22,39 @@ def _dilate1(m: np.ndarray) -> np.ndarray:
     )
 
 
-def remove_background(img: Image.Image, outline_rgb: Tuple[int, int, int] = (29, 32, 56)) -> Image.Image:
+def _clear_green_pockets(arr, cell_area):
+    """Opt-in for tiny enclosed key-green remnants, including transparent input."""
+    h, w = arr.shape[:2]
+    r, g, b, a = arr.transpose(2, 0, 1)
+    strong = (g >= 205) & (r < 70) & (b < 70) & (a >= 180)
+    mask = (g >= 145) & (g.astype(int) - np.maximum(r, b) >= 58) & (a > 30)
+    limit = max(8, int(cell_area*.004))
+    # Skip solid green backgrounds. The regular edge flood handles those.
+    if strong.sum() > .12*h*w:
+        return
+    for y, x in zip(*np.nonzero(strong)):
+        if not mask[y, x]:
+            continue
+        q = deque([(y, x)])
+        mask[y, x] = False
+        pocket = []
+        enclosed = True
+        while q:
+            cy, cx = q.popleft()
+            if len(pocket) <= limit:
+                pocket.append((cy, cx))
+            for ny, nx in ((cy-1,cx), (cy+1,cx), (cy,cx-1), (cy,cx+1)):
+                if not (0 <= ny < h and 0 <= nx < w) or a[ny,nx] < 16:
+                    enclosed = False
+                elif mask[ny,nx]:
+                    mask[ny,nx] = False
+                    q.append((ny,nx))
+        if enclosed and len(pocket) <= limit:
+            arr[tuple(zip(*pocket))] = 0
+
+
+def remove_background(img: Image.Image, outline_rgb: Tuple[int, int, int] = (29, 32, 56),
+                      *, clean_green=False, cells=1) -> Image.Image:
     """
     Remove solid chroma-key (magenta #FF00FF, green #00FF00, cyan #00FFFF) or solid neutral
     backgrounds with anti-aliased edge despill while keeping transparent PNGs intact.
@@ -36,6 +68,8 @@ def remove_background(img: Image.Image, outline_rgb: Tuple[int, int, int] = (29,
     if float(np.mean(border_alpha < 30)) > 0.70:
         out = arr.copy()
         out[out[:, :, 3] < 8, :] = 0
+        if clean_green:
+            _clear_green_pockets(out, w*h/cells)
         return Image.fromarray(out)
 
     rgb = arr[:, :, :3].astype(np.float32)
@@ -81,6 +115,10 @@ def remove_background(img: Image.Image, outline_rgb: Tuple[int, int, int] = (29,
                 visited[ny, nx] = True
                 q.append((ny, nx))
 
+    if clean_green and is_green:
+        arr[visited, 3] = 0
+        _clear_green_pockets(arr, w*h/cells)
+        visited |= arr[:, :, 3] == 0
     bg_mask = visited.copy()
     if is_magenta or is_green or is_cyan:
         bg_mask |= ((dist < 115.0) & (excess > 48.0)) | (excess > 68.0)
@@ -172,10 +210,11 @@ def extract_single_sprite(
     image_path: Path,
     target_size: int = 512,
     outline_rgb: Tuple[int, int, int] = (29, 32, 56),
+    clean_green: bool = False,
 ) -> Image.Image:
     with Image.open(image_path) as _src:
         im = _src.convert("RGBA")
-    clean = remove_background(im, outline_rgb=outline_rgb)
+    clean = remove_background(im, outline_rgb=outline_rgb, clean_green=clean_green)
     return normalize_sprite(clean, target_size=target_size)
 
 
@@ -186,6 +225,7 @@ def extract_sprite_sheet(
     expected_count: Optional[int] = None,
     target_size: int = 512,
     outline_rgb: Tuple[int, int, int] = (29, 32, 56),
+    clean_green: bool = False,
 ) -> List[Image.Image]:
     """
     Extract sprites cleanly from a `rows x cols` flat-background sprite sheet.
@@ -195,7 +235,7 @@ def extract_sprite_sheet(
     n_exp = expected_count if expected_count is not None else rows * cols
     with Image.open(sheet_path) as _src:
         im = _src.convert("RGBA")
-    clean_img = remove_background(im, outline_rgb=outline_rgb)
+    clean_img = remove_background(im, outline_rgb=outline_rgb, clean_green=clean_green, cells=rows*cols)
     clean_rgba = np.array(clean_img)
     h, w, _ = clean_rgba.shape
 

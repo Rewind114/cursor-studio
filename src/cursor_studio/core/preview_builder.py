@@ -6,6 +6,9 @@ dark QA sheet, and standalone interactive preview.html builders.
 from __future__ import annotations
 
 from html import escape
+import re
+from cursor_studio.core.layout_engine import pointer_only_hotspot
+from cursor_studio.core.pointer_engine import POINTER_HOTSPOTS_256, pointer_moves
 import json
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -301,6 +304,7 @@ def write_interactive_preview_html(
     states: List[Dict[str, object]],
     hotspots_64: Dict[str, Tuple[int, int]],
     has_animated: bool,
+    accent: str = "#6655DB",
 ) -> Path:
     items = []
     for st in states:
@@ -309,75 +313,106 @@ def write_interactive_preview_html(
         items.append({
             "id": st["id"],
             "key": key,
-            "reg": st["win_reg"],
+            "moving": pointer_moves(st),
+            "ph": [round(z/4) for z in pointer_only_hotspot(POINTER_HOTSPOTS_256.get(key, (16,16)), key)],
             "cn": st["cn"],
             "en": st["en"],
             "motion": st.get("motion_preset", ""),
             "particle": st.get("particle", ""),
             "hs": [hx, hy],
         })
-    items_json = json.dumps(items, ensure_ascii=False)
-    title = escape(title)
-    default_mode = "animated" if has_animated else "static"
-    html = f"""<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{title} — Cursor Studio Preview</title>
-  <style>
-    :root {{ --bg:#fbf8f1; --card:#fffdf8; --border:#e8dcc2; --fg:#1d2038; --muted:#6b6a7a; --accent:#dfb24e; }}
-    body.dark {{ --bg:#171a26; --card:#222638; --border:#363d58; --fg:#f5f2e8; --muted:#a6aac0; --accent:#e8be5c; }}
-    * {{ box-sizing: border-box; }}
-    body {{ margin:0; font-family: system-ui, "Microsoft YaHei", sans-serif; background:var(--bg); color:var(--fg); transition:.2s; }}
-    header {{ text-align:center; padding:28px 16px 14px; }}
-    .toolbar {{ display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:12px; }}
-    button {{ border:2px solid var(--border); background:var(--card); color:var(--fg); padding:7px 14px; border-radius:999px; font-weight:700; cursor:pointer; }}
-    button.active {{ background:var(--accent); border-color:var(--accent); color:#1d2038; }}
-    .grid {{ display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:14px; max-width:1340px; margin:16px auto 40px; padding:0 18px; }}
-    @media (max-width:1100px) {{ .grid {{ grid-template-columns:repeat(4, minmax(0,1fr)); }} }}
-    @media (max-width:720px) {{ .grid {{ grid-template-columns:repeat(2, minmax(0,1fr)); }} }}
-    .card {{ background:var(--card); border:1.5px solid var(--border); border-radius:16px; padding:12px; text-align:center; }}
-    .card:hover {{ border-color:var(--accent); transform:translateY(-3px); transition:.15s; }}
-    .card img {{ width:136px; height:136px; object-fit:contain; pointer-events:none; }}
-    .cn {{ font-weight:800; font-size:15px; margin-top:4px; }}
-    .meta {{ font-size:11.5px; color:var(--muted); margin-top:2px; }}
-  </style>
-</head>
-<body>
-  <header>
-    <h1 style="margin:0">{title}</h1>
-    <p style="margin:6px 0 0;color:var(--muted);font-size:14px">悬停卡片即可在浏览器中实机体验该指针与点击热点</p>
-    <div class="toolbar">
-      <button id="btn-ani" onclick="setMode('animated')">动态预览</button>
-      <button id="btn-sta" onclick="setMode('static')">静态预览</button>
-      <button id="btn-thm" onclick="toggleDark()">切换深色桌面</button>
-    </div>
-  </header>
-  <main class="grid" id="grid"></main>
-  <script>
-    const ITEMS = {items_json};
-    let mode = "{default_mode}";
-    function render() {{
-      document.getElementById("btn-ani").classList.toggle("active", mode==="animated");
-      document.getElementById("btn-sta").classList.toggle("active", mode==="static");
-      const g = document.getElementById("grid");
-      g.innerHTML = "";
-      ITEMS.forEach(it => {{
-        const c = document.createElement("div");
-        c.className = "card";
-        c.style.cursor = `url('previews/css64/${{it.key}}.png') ${{it.hs[0]}} ${{it.hs[1]}}, auto`;
-        const src = mode==="animated" ? `previews/gifs/${{it.key}}.gif` : `previews/static_composed/${{it.key}}.png`;
-        c.innerHTML = `<img src="${{src}}" onerror="this.src='previews/static_composed/${{it.key}}.png'" alt="${{it.cn}}"/><div class="cn">#${{String(it.id).padStart(2,'0')}} ${{it.cn}}</div><div class="meta">${{it.reg}} · ${{it.en}}</div>`;
-        g.appendChild(c);
-      }});
-    }}
-    function setMode(m) {{ mode = m; render(); }}
-    function toggleDark() {{ document.body.classList.toggle("dark"); }}
-    render();
-  </script>
-</body>
-</html>
+    items_json = json.dumps(items, ensure_ascii=False).replace("<", "\\u003c")
+    accent = accent if re.fullmatch(r"#[0-9a-fA-F]{6}", str(accent)) else "#6655DB"
+    html = f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{escape(title)} · Cursor Studio</title>
+<style>:root{{--theme:{accent}}}
+""" + """
+*{box-sizing:border-box}
+body{--page:#f3f4fa;--ink:#232541;--card:white;--line:#dadeec;margin:0 auto;max-width:1320px;
+background:var(--page);color:var(--ink);font:15px system-ui,sans-serif;padding:24px}
+body.dark{--page:#141521;--ink:#f8f8ff;--card:#232536;--line:#393c54}
+header,.controls,.focus{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{margin-bottom:18px} h1{font-size:clamp(22px,3vw,36px);margin:6px 0;overflow-wrap:anywhere}
+small{letter-spacing:.18em;font-weight:bold} button,.focus{color:inherit;background:var(--card);border:1px solid var(--line);border-radius:16px}
+button{font:inherit;cursor:pointer;padding:9px 14px;font-weight:600}
+button:hover,button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--theme)}
+button:focus-visible{outline:3px solid var(--theme)}button:disabled{opacity:.4;cursor:default}
+.focus{justify-content:center;gap:5%;position:relative;overflow:hidden;padding:12px 20px;background:
+radial-gradient(circle at top left,color-mix(in srgb,var(--theme) 23%,transparent),transparent 48%),var(--card)}
+.focus:before,.focus:after{position:absolute;content:'✦ · ✧';color:var(--theme);font-size:32px;pointer-events:none}
+.focus:before{top:8px;left:16px}.focus:after{bottom:8px;right:16px}
+#hero{width:min(245px,54vw);height:auto;z-index:1}
+h2{margin:.3em 0;font-size:26px}.caption{min-width:245px;z-index:1}.caption p{opacity:.75}
+#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(153px,1fr));gap:10px;margin:16px 0}
+#grid button{display:grid;justify-items:center;align-content:center;gap:4px;padding:12px 3px}
+#grid img{width:100%;max-width:120px;pointer-events:none}#grid span{font-size:14px}
+@media(max-width:640px){body{padding:12px}#grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.controls{gap:5px}button{font-size:13px;padding:8px 10px}#grid span{font-size:12px}
+.caption{text-align:center;margin-bottom:12px}.caption .controls{justify-content:center}.focus:after{display:none}}
+</style></head><body>
+<header><div><small>CURSOR STUDIO</small><h1>""" + escape(title) + """</h1></div>
+<div class="controls">
+<button id="animated">动态</button><button id="static">静态</button>
+<button id="pointer">纯指针</button><button id="theme">深色背景</button>
+</div></header>
+<section class="focus">
+<img id="hero" alt=""><div class="caption"><small id="index"></small><h2 id="name"></h2>
+<p id="hint">悬停试用指针，点击下方卡片放大</p>
+<div class="controls"><button id="prev" aria-label="上一项">←</button>
+<button id="play">自动轮播</button><button id="next" aria-label="下一项">→</button></div>
+</div></section>
+<main id="grid"></main>
+<script>
+const items = """ + items_json + """;
+const available = """ + json.dumps(has_animated) + """;
+const el = id => document.getElementById(id);
+let animated=available, pointer=false, index=0, timer=null;
+const cards=items.map((item,i)=>{
+  const button=document.createElement("button"), img=new Image(), label=document.createElement("span");
+  img.alt=""; label.textContent=item.cn;
+  button.append(img,label); button.onclick=()=>{stop();select(i)};
+  el("grid").append(button);
+  return button;
+});
+function select(i){
+  index=(i+items.length)%items.length;
+  const item=items[index],card=cards[index];
+  el("hero").src=card.firstChild.src;
+  el("hero").style.cursor=card.style.cursor;
+  el("name").textContent=item.cn;
+  el("index").textContent=String(index+1).padStart(2,"0")+" / "+items.length+" · "+item.en;
+  cards.forEach((b,j)=>b.setAttribute("aria-pressed",j===index));
+}
+function render(){
+  items.forEach((item,i)=>{
+    const key=encodeURIComponent(item.key), path="previews/pointer/"+key;
+    const hs=pointer?item.ph:item.hs;
+    const css=pointer?path+"-64.png":"previews/css64/"+key+".png";
+    cards[i].style.cursor='url("'+css+'") '+hs.join(" ")+',auto';
+    cards[i].firstChild.src=pointer?path+(animated&&item.moving?".apng.png":".png"):
+      animated?"previews/gifs/"+key+".gif":"previews/static_composed/"+key+".png";
+  });
+  el("animated").setAttribute("aria-pressed",animated);
+  el("static").setAttribute("aria-pressed",!animated);
+  el("pointer").setAttribute("aria-pressed",pointer);
+  select(index);
+}
+function stop(){clearInterval(timer);timer=null;el("play").textContent="自动轮播"}
+el("prev").onclick=()=>{stop();select(index-1)};
+el("next").onclick=()=>{stop();select(index+1)};
+el("play").onclick=()=>{
+  if(timer)return stop();
+  timer=setInterval(()=>select(index+1),3000);el("play").textContent="暂停轮播";
+};
+el("animated").disabled=!available;
+el("animated").onclick=()=>{animated=true;render()};
+el("static").onclick=()=>{animated=false;render()};
+el("pointer").onclick=()=>{pointer=!pointer;render()};
+el("theme").onclick=()=>{el("theme").textContent=document.body.classList.toggle("dark")?"浅色背景":"深色背景"};
+if(items.length)render();
+</script></body></html>
 """
     out_path.write_text(html, encoding="utf-8")
     return out_path

@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <code>当前版本: 1.0.0rc8</code> ·
+  <code>当前版本: 1.0.0rc9</code> ·
   <code>Python 3.10 – 3.13</code> ·
   <code>开源协议: MIT</code> ·
   <code>Windows (.ani) & macOS (.cape)</code> ·
@@ -126,7 +126,7 @@ Cursor Studio **不绑定特定 AI 平台，不强制购买 API Key，不要求�
 
 无需安装 Python、Node.js、Git，也无需管理员权限：
 
-1. 下载发行包 `Cursor-Studio-v1.0.0rc8-Windows-x64.zip`。
+1. 下载发行包 `Cursor-Studio-v1.0.0rc9-Windows-x64.zip`。
 2. **先完整解压**到任意文件夹（支持中文路径和带空格的路径）。
 3. 双击 **`CursorStudio.exe`**，程序会自动启动本地工作台并打开浏览器。
 4. 使用完毕后，点击网页右上角 **「退出」**（或在控制台窗口按 `Ctrl+C`）即可安全关闭。
@@ -193,7 +193,7 @@ cursor-studio demo --name my_demo
 
 ## 高级可选 AI 适配器
 
-如需连接 AI，请查看 [.env.example](.env.example) 和 [隐私说明](PRIVACY.md)。向远程服务器发送参考图需单独授权 `--confirm-upload`，付费请求另需 `--confirm-paid`。网页会分别询问。
+如需连接 AI，请查看 [.env.example](.env.example) 和 [隐私说明](PRIVACY.md)。向远程服务器发送参考图需单独授权 `--confirm-upload`，付费请求另需 `--confirm-paid`。网页仅提供离线工作流，可选适配器请使用命令行。
 
 ## 开源协议与素材声明
 

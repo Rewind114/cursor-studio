@@ -95,10 +95,14 @@ def compose_pointer_only_frame(
     else:
         ox = oy = pad
     canvas.alpha_composite(scaled, (ox, oy))
-    ps = box / float(pointer_img.size[0])
-    hx = max(0.0, min(canvas_size - 1.0, ox + pointer_hs_local[0] * ps))
-    hy = max(0.0, min(canvas_size - 1.0, oy + pointer_hs_local[1] * ps))
-    return canvas, (hx, hy)
+    return canvas, pointer_only_hotspot(pointer_hs_local, state_key, canvas_size, pointer_img.width)
+
+
+def pointer_only_hotspot(hotspot, state_key, canvas_size=256, pointer_width=256):
+    pad = round(canvas_size*.1)
+    offset = round(canvas_size*.04) if state_key in ("Normal", "Help", "Working", "HandWriting", "Link", "Pin", "Person") else pad
+    scale = (canvas_size - 2*pad)/pointer_width
+    return tuple(max(0., min(canvas_size-1., offset + c*scale)) for c in hotspot)
 
 
 def build_win_hotspot_map(hs_256: Tuple[float, float]) -> Dict[int, Tuple[int, int]]:

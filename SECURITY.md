@@ -6,8 +6,8 @@ Security fixes are maintained on the latest active release line:
 
 | Version | Supported |
 |---|---|
-| `1.0.0rc8` (current candidate) | Yes |
-| `1.0.0rc1` – `1.0.0rc5` | No (upgrade to latest candidate) |
+| `1.0.0rc9` (current candidate) | Yes |
+| `1.0.0rc1` – `1.0.0rc8` | No (upgrade to latest candidate) |
 
 ## 2. Security Boundaries of Cursor Studio
 
