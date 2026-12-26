@@ -22,6 +22,7 @@ import mimetypes
 import os
 import re
 import secrets
+import socket
 import tempfile
 import threading
 import urllib.parse
@@ -102,6 +103,21 @@ def _save_b64_temp(b64_data: str, filename: str = "upload.png") -> Path:
         except OSError:
             pass
     return p
+
+
+# The portable launcher must not reopen an older UI, even when the package
+# version is the same (for example, a new build of a release candidate).
+WORKBENCH_REVISION = "2026-12-home-2"
+
+
+class _WorkbenchServer(ThreadingHTTPServer):
+    # Windows SO_REUSEADDR can silently share a listener with another process.
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self) -> None:
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
 
 def create_server(
@@ -294,7 +310,10 @@ def create_server(
                     self._send_json({"error": "Static asset not found"}, status=HTTPStatus.NOT_FOUND)
                     return
                 if path == "/api/health":
-                    self._send_json({"ok": True, "app": "cursor-studio", "version": __version__, "pid": os.getpid()})
+                    self._send_json({
+                        "ok": True, "app": "cursor-studio", "version": __version__,
+                        "pid": os.getpid(), "workbench": WORKBENCH_REVISION,
+                    })
                     return
                 if path == "/api/meta":
                     self._send_json({
@@ -775,7 +794,7 @@ def create_server(
                     except OSError:
                         pass
 
-    srv = ThreadingHTTPServer((host, port), StudioHandler)
+    srv = _WorkbenchServer((host, port), StudioHandler)
     srv.session_token = token  # type: ignore[attr-defined]
     return srv
 

@@ -4,7 +4,8 @@ All notable changes to Cursor Studio are documented in this file.
 
 ## [1.0.0rc7] — Local release candidate
 
-- Start from a picture or a demo. Review the current step, then open optional controls when needed.
+- The new workbench opens with a picture picker and three animated demos. Project details appear after image selection. Optional controls stay collapsed.
+- On Windows, the workbench reserves its port exclusively. The portable launcher checks the running process, version and interface revision before reopening a window.
 - Authorization for a remote image transfer is independent of authorization to spend credits.
 - Animated sticker downloads verify each GIF against its build digest. Rebuild and review older animations once.
 - The Windows theme installer checks all 17 cursor paths when restoring legacy backups.

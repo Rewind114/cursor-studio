@@ -119,7 +119,7 @@ Cursor Studio does **not** lock you into any AI platform, paid API key, IDE, or 
 
 ## Quick Start
 
-**Choose or paste a picture → Start creating**. You can also try a demo or reopen a project from the header. Review the design, pilot and static set. Export static artwork directly or build and review the animation. Downloads leave system settings unchanged.
+**Choose or paste a picture → Start creating**. Choose one of three demos or reopen a project from the header. Project details appear after you choose a picture. Extra options stay collapsed until you need them. Review the design, pilot and static set. Export static artwork directly or build and review the animation. Downloads leave system settings unchanged.
 
 If RC7 flags an older animation as stale, rebuild and approve it once.
 
@@ -130,7 +130,7 @@ No Python, no Node.js, no Git, and no administrator privileges required:
 1. Download `Cursor-Studio-v1.0.0rc7-Windows-x64.zip` from the release artifacts.
 2. Extract the entire ZIP to any local folder (Unicode and spaces are supported).
 3. Double-click **`CursorStudio.exe`** — the local Web Workbench opens automatically in your browser.
-4. Click **Shut Down Workbench** in the top-right header (or press `Ctrl+C` in the console window) when finished.
+4. Click **Quit** in the top-right header (or press `Ctrl+C` in the console window) when finished.
 5. Your projects are stored safely in `%LOCALAPPDATA%\CursorStudio\projects`, separate from the app folder, so future upgrades never overwrite your work.
 
 ### Option B: Python Installation (Windows / macOS / Linux)

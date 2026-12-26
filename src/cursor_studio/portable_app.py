@@ -36,7 +36,7 @@ from cursor_studio.paths import (
     is_frozen_portable,
 )
 from cursor_studio.schema import _atomic_write_bytes
-from cursor_studio.web.server import create_server
+from cursor_studio.web.server import WORKBENCH_REVISION, create_server
 
 
 def _instance_lock_path() -> Path:
@@ -60,8 +60,15 @@ def _probe_existing_instance(lock_path: Path) -> Optional[dict]:
             body = resp.read().decode("utf-8", errors="ignore")
             if resp.status == 200:
                 meta = json.loads(body)
-                if isinstance(meta, dict) and meta.get("ok") is True and meta.get("app") == "cursor-studio":
-                    return info
+                if (
+                    isinstance(meta, dict) and meta.get("ok") is True
+                    and meta.get("app") == "cursor-studio"
+                    and meta.get("version") == info.get("version") == __version__
+                    and meta.get("workbench") == WORKBENCH_REVISION
+                    and meta.get("pid") == info.get("pid") and isinstance(meta.get("pid"), int)
+                ):
+                    # Only open the local endpoint we just checked.
+                    return {**info, "url": f"http://{host}:{port}"}
         finally:
             conn.close()
     except Exception:
@@ -76,7 +83,7 @@ def _bind_server_with_fallback(
     shutdown_cb,
 ) -> Tuple[object, int]:
     """Try preferred_port, then preferred_port+1..+24, then OS ephemeral port 0."""
-    candidates: List[int] = [preferred_port] if preferred_port == 0 else list(range(preferred_port, preferred_port + 25)) + [0]
+    candidates: List[int] = [preferred_port] if preferred_port == 0 else list(range(preferred_port, min(preferred_port + 25, 65536))) + [0]
     last_err: Optional[Exception] = None
     for port in candidates:
         try:

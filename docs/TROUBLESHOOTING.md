@@ -2,7 +2,7 @@
 
 ## 中文速查
 
-- **打不开工作台**　便携版会尝试其他端口。命令行可以运行 `cursor-studio ui --port 7861`。重启后遇到 403，请刷新旧页面。
+- **打不开工作台**　便携版会尝试其他端口。如果旧窗口仍显示旧版首页，请使用新启动的便携版自动打开的地址。命令行可以运行 `cursor-studio ui --port 7861`。重启后遇到 403，请刷新旧页面。
 - **打不开下一步**　先完成当前预览并明确确认。切换作品后可以从上次的步骤继续。
 - **找不到动画下载**　旧版作品缺少 GIF 摘要或文件被替换时，请重新生成并检查动画。需要时重新打包。
 - **远程请求被拒绝**　图片传输和费用分别授权。只做本地创作时，保留默认模式即可。
@@ -13,7 +13,7 @@ For an older project without GIF digests or a changed GIF, rebuild the animation
 ## 1. Web Workbench & Startup
 
 ### Default port `7860` is already in use
-- **Portable Edition (`CursorStudio.exe`):** Automatically detects port conflicts and binds the next free port (`7860`–`7884`, or an OS ephemeral port). If an existing Cursor Studio portable instance is already running, it reuses and opens that instance cleanly.
+- **Portable Edition (`CursorStudio.exe`):** Automatically detects port conflicts and binds the next free port (`7860`–`7884`, or an OS ephemeral port). The launcher checks the process ID, version and workbench revision before reusing an instance. If an old tab shows the previous interface, use the URL opened by the new launcher.
 - **CLI:** Pass a different port: `cursor-studio ui --port 7861`.
 
 ### HTTP `403 Forbidden` on `POST` requests

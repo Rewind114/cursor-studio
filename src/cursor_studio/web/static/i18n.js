@@ -52,7 +52,7 @@
     });
     const langBtn = document.getElementById("btn-lang-toggle");
     if (langBtn) {
-      langBtn.textContent = currentLang === "zh-CN" ? "🌐 English" : "🌐 简体中文";
+      langBtn.querySelector("span").textContent = currentLang === "zh-CN" ? "English" : "中文";
       langBtn.setAttribute("data-lang", currentLang);
     }
   }

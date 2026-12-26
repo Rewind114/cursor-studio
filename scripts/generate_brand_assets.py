@@ -324,7 +324,7 @@ def generate_showcase_assets_and_demo_themes(mascots: Dict[str, Path]) -> None:
         # The home selector previews the same three projects as the downloadable examples.
         for project, key in ((p_fox, "demo_mascot"), (p_robo, "demo_robo"), (p_sprite, "demo_sprite")):
             (REPO_ROOT / "src/cursor_studio/web/static" / (key + ".gif")).write_bytes(
-                (project / "previews/gifs/Normal.gif").read_bytes()
+                (project / "stickers_animated/01_Normal.gif").read_bytes()
             )
 
         # Load real composed previews

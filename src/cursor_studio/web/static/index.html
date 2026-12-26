@@ -173,9 +173,33 @@
     </div>
     <div class="hdr-actions">
       <button class="btn working-only" onclick="goHome()" data-i18n="new">新建作品</button>
-      <select id="project-select" onchange="openWork(this)" style="max-width:220px;"></select>
-      <button class="btn btn-dark" id="btn-lang-toggle" onclick="CS_I18N.toggleLang()">🌐 English</button>
-      <button class="btn btn-danger hidden" id="btn-shutdown-workbench" onclick="shutdownWorkbench()" data-i18n="hdr.shutdown">⏻ 退出工作台</button>
+      <label class="open-work">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 10h18"/></svg>
+        <select id="project-select" onchange="openWork(this)"></select>
+      </label>
+      <button class="header-action" id="btn-lang-toggle" onclick="CS_I18N.toggleLang()"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><span>English</span></button>
+      <details class="adv-drawer" id="advanced-providers-drawer">
+        <summary class="header-action"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h8m5 0h3M4 17h3m5 0h8"/><circle cx="14.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/></svg><span class="access" data-i18n="settings">设置</span></summary>
+        <div class="settings-popover"><strong data-i18n="bar.adv_summary">⚙️ 用户有什么 AI，就使用什么 AI · 可选外部 API / 本地生图适配器（默认关闭，普通用户无需配置）</strong>
+        <div style="margin-top:10px;">
+          <p class="muted" style="margin:0 0 8px;" data-i18n="bar.adv_note">
+            默认主流程（<code>manual</code>）完全在本地离线处理图像，<strong>不会自动上传您的图片、调用外部 AI 或产生任何 API 费用</strong>。仅当您希望直连外部 API 或本地 ComfyUI 节点时才需展开配置。
+          </p>
+          <div class="row" style="margin-bottom:8px;">
+            <label class="muted" data-i18n="bar.adv_provider_label">新建项目默认生图后端:</label>
+            <select id="new-provider">
+              <option value="manual" selected data-i18n="new-provider.0">manual — 人工辅助创作（默认推荐 · 零 API Key）</option>
+              <option value="gemini" data-i18n="new-provider.1">gemini — Google Gemini API（高级 · 付费需确认）</option>
+              <option value="openai_compat" data-i18n="new-provider.2">openai_compat — OpenAI 兼容接口（高级 · 付费需确认）</option>
+              <option value="comfyui" data-i18n="new-provider.3">comfyui — ComfyUI 节点（高级 · 本机或远程需确认）</option>
+            </select>
+            <button class="btn btn-sm" onclick="switchCurrentProvider()" data-i18n="bar.adv_switch_btn">切换当前项目后端</button>
+          </div>
+          <div class="row" id="provider-pills"></div>
+        </div>
+        </div>
+      </details>
+      <button class="header-action hidden" id="btn-shutdown-workbench" onclick="shutdownWorkbench()"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9m5-6a8.5 8.5 0 1 1-10 0"/></svg><span data-i18n="hdr.shutdown">退出</span></button>
     </div>
   </header>
 
@@ -198,43 +222,49 @@
 
     <main id="start">
       <div class="intro">
-        <h2 data-i18n="hero">把喜欢的图片变成鼠标指针</h2>
-        <p data-i18n="subtitle">本地制作 17 种指针和配套表情包，无需登录。</p>
+        <h2 class="hero"><span data-i18n="hero">把喜欢的图片</span><br/><span data-i18n="hero.second">变成</span><em><span data-i18n="hero.highlight">专属指针</span>
+          <svg viewBox="0 0 180 14" aria-hidden="true" preserveAspectRatio="none"><path d="M4 11Q72 -1 176 7Q127 6 25 13" fill="#ffbe59" stroke="#ffbe59" stroke-linecap="round" stroke-width="3"/></svg></em></h2>
+        <h2 class="create-heading" data-i18n="create.heading">准备开始</h2>
+        <p class="subtitle" data-i18n="subtitle">一张图，做出 17 种鼠标指针和配套表情包。</p>
         <button type="button" class="dropzone" id="dz-source" onclick="document.getElementById('new-image').click()">
-          <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.6"/><path d="m3 17 5-4 3 2 5-5 5 5"/></svg>
           <img id="dz-source-thumb" class="hidden" alt="" />
-          <strong id="dz-source-label" data-i18n="s0.dz_label"></strong>
-          <span data-i18n="s0.dz_sub"></span>
+          <span class="pick-action"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9.5" r="1.5"/><path d="m3 17 4-4 4 3 5-6 5 5"/></svg><strong id="dz-source-label" data-i18n="s0.dz_label">选择图片</strong></span>
+          <span class="pick-hint" data-i18n="s0.dz_sub">或拖入、粘贴图片</span>
+          <span class="change-picture" data-i18n="change">换一张</span>
         </button>
-              <input type="file" id="new-image" accept="image/*" class="hidden" onchange="onSourceFileSelected(this.files[0])" />
+        <div class="privacy"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 3v5c0 5-4 8-8 10-4-2-8-5-8-10V6Z"/><path d="m9 12 2 2 4-4"/></svg><span data-i18n="privacy">默认在本机处理，无需登录</span></div>
+        <input type="file" id="new-image" accept="image/*" class="hidden" onchange="onSourceFileSelected(this.files[0])" />
         <div id="creation" hidden>
-          <label class="field"><span data-i18n="name">作品名</span>                <input type="text" id="new-name" data-i18n-placeholder="s0.name_ph" placeholder="项目标识，如 my_cat 或 黍" style="flex:1;" />
-</label>
-          <label class="field"><span data-i18n="method">制作方式</span>
+          <label class="field"><span data-i18n="name">作品名</span>
+            <input type="text" id="new-name" data-i18n-placeholder="s0.name_ph" autocomplete="off"/>
+          </label>
+          <details class="more" id="project-settings">
+            <summary data-i18n="project-settings">制作方式与更多选项</summary>
+            <label class="field"><span data-i18n="method">制作方式</span>
             <select id="method" onchange="chooseMethod()">
               <option value="quick" data-i18n="single">单图自动制作</option>
               <option value="manual" data-i18n="custom">自己导入素材 / 使用 AI</option>
             </select>
           </label>
           <p class="muted" id="method-tip" hidden data-i18n="tip">先确认两张试做图，再导入三张拼图或 17 张独立素材。</p>
-    <details class="more" id="project-settings"><summary data-i18n="project-settings">更多设置</summary>
+
                 <input type="text" id="new-title" data-i18n-placeholder="s0.title_ph" placeholder="显示标题（可选）" style="flex:1;" />
               <div class="row" style="margin-bottom:8px;">
                 <label class="muted" data-i18n="s0.style_label">指针风:</label>
                 <select id="new-style">
-                  <option value="chibi_bold" data-i18n="new-style.0">可爱粗描边 Q版风 (Chibi Bold)</option>
-                  <option value="flat_clean" data-i18n="new-style.1">极简轻扁平风 (Flat Clean)</option>
-                  <option value="tech_sharp" data-i18n="new-style.2">锐利科技/赛博风 (Tech Sharp)</option>
-                  <option value="pixel_retro" data-i18n="new-style.3">复古像素风 (Pixel Retro)</option>
+                  <option value="chibi_bold" data-i18n="new-style.0">可爱粗描边 (Chibi Bold)</option>
+                  <option value="flat_clean" data-i18n="new-style.1">简约扁平 (Flat Clean)</option>
+                  <option value="tech_sharp" data-i18n="new-style.2">锐利科技 (Tech Sharp)</option>
+                  <option value="pixel_retro" data-i18n="new-style.3">复古像素 (Pixel Retro)</option>
                 </select>
                 <label class="muted" data-i18n="s0.motif_label">纹样:</label>
                 <select id="new-motif">
-                  <option value="star" data-i18n="new-motif.0">星芒 star</option>
-                  <option value="wheat" data-i18n="new-motif.1">稻穗 wheat</option>
-                  <option value="paw" data-i18n="new-motif.2">猫爪 paw</option>
-                  <option value="petal" data-i18n="new-motif.3">花瓣 petal</option>
-                  <option value="diamond" data-i18n="new-motif.4">菱晶 diamond</option>
-                  <option value="dot" data-i18n="new-motif.5">圆点 dot</option>
+                  <option value="star" data-i18n="new-motif.0">星芒</option>
+                  <option value="wheat" data-i18n="new-motif.1">稻穗</option>
+                  <option value="paw" data-i18n="new-motif.2">猫爪</option>
+                  <option value="petal" data-i18n="new-motif.3">花瓣</option>
+                  <option value="diamond" data-i18n="new-motif.4">菱晶</option>
+                  <option value="dot" data-i18n="new-motif.5">圆点</option>
                 </select>
               </div>
               <div class="row" style="margin-bottom:8px;">
@@ -242,22 +272,38 @@
                 <label class="muted"><input type="checkbox" id="new-overwrite" /> <span data-i18n="s0.overwrite_label">允许覆盖同名项目</span></label>
               </div>
               <textarea id="new-notes" rows="2" style="width:100%;margin-bottom:8px;" data-i18n-placeholder="s0.notes_ph" placeholder="角色特征/风格补充（可选）"></textarea>
-    </details>
-                <button class="btn btn-primary" id="btn-init-project" onclick="initProject()" data-i18n="s0.btn_init">创建项目并生成创作任务卡</button>
-                <button class="btn btn-primary" id="btn-quick-form" onclick="quickFromForm()" data-i18n="s0.btn_quick">开始单图离线制作（逐步确认）</button>
+          </details>
+          <button class="btn btn-primary" id="btn-init-project" onclick="initProject()" data-i18n="s0.btn_init">创建项目并生成创作任务卡</button>
+          <button class="btn btn-primary" id="btn-quick-form" onclick="quickFromForm()" data-i18n="s0.btn_quick">开始制作</button>
+          <button class="reset-picture" onclick="goHome()" data-i18n="create.cancel">取消</button>
         </div>
       </div>
-      <aside id="examples">
-        <div class="canvas">
+      <aside id="examples" data-theme="demo_mascot">
+        <div class="showcase">
+          <div class="halo"></div>
+          <svg aria-hidden="true" class="orbit" viewBox="0 0 400 320" fill="none">
+            <ellipse cx="200" cy="166" rx="183" ry="96" transform="rotate(-24 200 166)" stroke="white" stroke-opacity=".92" stroke-width="1.6" stroke-dasharray="4 7" stroke-linecap="round"/>
+            <path d="M309 26q2 17 17 19-15 2-17 19-3-17-18-19 15-2 18-19Z" fill="#ffb944" stroke="#fff" stroke-width="2.4"/>
+            <path d="M68 186q2 14 14 16-12 2-14 16-2-14-14-16 12-2 14-16Z" fill="var(--glow)"/>
+            <path d="M333 212q2 11 12 13-10 2-12 13-2-11-12-13 10-2 12-13Z" fill="white"/>
+            <circle cx="113" cy="265" r="5" fill="#ffb547"/><circle cx="351" cy="100" r="5" fill="var(--glow)"/>
+            <circle cx="150" cy="34" r="3.5" fill="#fff"/><circle cx="59" cy="144" r="4" fill="white"/>
+          </svg>
+          <img id="chosen-image" alt="" />
           <img id="character" src="/static/demo_mascot.gif" alt="" />
+          <svg class="hero-pointer" viewBox="0 0 100 110" aria-hidden="true">
+            <path d="M12 11Q10 5 16 8L86 55Q91 60 83 61L54 64 36 89Q32 93 30 87Z" fill="#fff" stroke="white" stroke-linejoin="round" stroke-width="13"/>
+            <path d="M12 11Q10 5 16 8L86 55Q91 60 83 61L54 64 36 89Q32 93 30 87Z" fill="var(--glow)" stroke="#242547" stroke-linejoin="round" stroke-width="5"/>
+            <path d="M40 34q2 9 11 11-9 2-11 11-2-9-11-11 9-2 11-11" fill="#fff"/>
+          </svg>
         </div>
         <div class="demo-controls">
-            <select aria-label="Demo" id="demo-mascot-sel" onchange="showMascot()" style="width:100%;margin-bottom:6px;font-size:12px;">
-              <option value="demo_mascot" data-i18n="welcome.mascot.fox">晴空小狐 (Sunny Fox)</option>
-              <option value="demo_robo" data-i18n="welcome.mascot.robo">星尘小机 (PixelBot)</option>
-              <option value="demo_sprite" data-i18n="welcome.mascot.sprite">青岚小灵 (Misty Leaf)</option>
-            </select>
-      <button class="btn btn-primary" id="btn-demo" onclick="runDemoAsync()" data-i18n="hdr.try_demo">开始离线示例 (Demo)</button>
+          <div id="demo-mascot-sel" role="group">
+            <button type="button" data-mascot="demo_mascot" aria-pressed="true" onclick="showMascot(this)"><img alt="" src="/static/demo_mascot.gif"/><span class="access" data-i18n="welcome.mascot.fox"></span></button>
+            <button type="button" data-mascot="demo_robo" aria-pressed="false" onclick="showMascot(this)"><img alt="" src="/static/demo_robo.gif"/><span class="access" data-i18n="welcome.mascot.robo"></span></button>
+            <button type="button" data-mascot="demo_sprite" aria-pressed="false" onclick="showMascot(this)"><img alt="" src="/static/demo_sprite.gif"/><span class="access" data-i18n="welcome.mascot.sprite"></span></button>
+          </div>
+          <button id="btn-demo" onclick="runDemoAsync()"><span data-i18n="hdr.try_demo">试用示例</span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12h15m-6-6 6 6-6 6"/></svg></button>
         </div>
       </aside>
     </main>
@@ -276,8 +322,8 @@
       </nav>
     <section class="card" id="panel-0">
       <h2 data-i18n="s0.title">第 1 步 — 上传参考图、配置色板与获取双语提示词</h2>
-          <div id="plan-editor" class="muted">请先新建或选择一个项目。</div>
-          <div class="row" style="margin-top:12px;">
+          <div id="plan-editor"></div>
+          <div class="row plan-actions">
             <button class="btn" id="btn-save-plan" onclick="savePlanEdits()" data-i18n="s0.btn_save_plan">保存方案修改</button>
             <button class="btn hidden" id="review-plan" onclick="rollbackTo('init')" data-i18n="s0.btn_review_plan">方案确认已失效，返回方案审核</button>
             <button class="btn btn-primary" id="btn-gate1" onclick="approveGate('planned', 1)" data-i18n="s0.btn_gate1">确认设计方案（进入第 2 步）</button>
@@ -610,25 +656,6 @@
     </details>
     </section>
     </main>
-      <details class="adv-drawer" id="advanced-providers-drawer">
-        <summary data-i18n="bar.adv_summary">⚙️ 用户有什么 AI，就使用什么 AI · 可选外部 API / 本地生图适配器（默认关闭，普通用户无需配置）</summary>
-        <div style="margin-top:10px;">
-          <p class="muted" style="margin:0 0 8px;" data-i18n="bar.adv_note">
-            默认主流程（<code>manual</code>）完全在本地离线处理图像，<strong>不会自动上传您的图片、调用外部 AI 或产生任何 API 费用</strong>。仅当您希望直连外部 API 或本地 ComfyUI 节点时才需展开配置。
-          </p>
-          <div class="row" style="margin-bottom:8px;">
-            <label class="muted" data-i18n="bar.adv_provider_label">新建项目默认生图后端:</label>
-            <select id="new-provider">
-              <option value="manual" selected data-i18n="new-provider.0">manual — 人工辅助创作（默认推荐 · 零 API Key）</option>
-              <option value="gemini" data-i18n="new-provider.1">gemini — Google Gemini API（高级 · 付费需确认）</option>
-              <option value="openai_compat" data-i18n="new-provider.2">openai_compat — OpenAI 兼容接口（高级 · 付费需确认）</option>
-              <option value="comfyui" data-i18n="new-provider.3">comfyui — ComfyUI 节点（高级 · 本机或远程需确认）</option>
-            </select>
-            <button class="btn btn-sm" onclick="switchCurrentProvider()" data-i18n="bar.adv_switch_btn">切换当前项目后端</button>
-          </div>
-          <div class="row" id="provider-pills"></div>
-        </div>
-      </details>
   </div>
 
   <!-- Hidden file input for single-state rework -->
@@ -803,6 +830,7 @@
 
     function onSourceFileSelected(file) {
       if (!file) return;
+      if (file.type && !file.type.startsWith("image/")) return toast(L("请选择图片文件","Please choose an image."), true);
       SOURCE_FILE_OBJ = file;
       prepareSource(file);
       const thumb = document.getElementById("dz-source-thumb");
@@ -810,6 +838,7 @@
         if (SOURCE_PREVIEW_URL) URL.revokeObjectURL(SOURCE_PREVIEW_URL);
         SOURCE_PREVIEW_URL = URL.createObjectURL(file);
         thumb.src = SOURCE_PREVIEW_URL;
+        byId("chosen-image").src = SOURCE_PREVIEW_URL;
         thumb.classList.remove("hidden");
       }
     }
@@ -935,7 +964,6 @@
       if (idx === 4 && CURRENT) {
         syncPackageModeFromGates();
         loadHotspotPreview();
-
       }
     }
 
@@ -1148,6 +1176,7 @@
         META.projects.map(p => `<option value="${escapeHtml(p.project_name)}">${escapeHtml(p.display_title)}</option>`).join("");
       if (CURRENT) sel.value = CURRENT;
       sel.disabled = !META.projects.length;
+      sel.parentElement.hidden = !META.projects.length;
 
       const pills = document.getElementById("provider-pills");
       pills.innerHTML = META.providers.map(p => {
@@ -1186,7 +1215,6 @@
       const status = await api(`/api/projects/${encodeURIComponent(name)}`);
       if (name !== CURRENT) return;
       STATUS = status;
-      document.body.classList.add("working");
       const m = STATUS.manifest;
       document.getElementById("review-plan").classList.toggle("hidden", m.stage === "init" || STATUS.valid_gates.planned);
       const quick = document.getElementById("quick-resume");
@@ -1198,11 +1226,6 @@
         // Remember PointerOnly preference when reopening a project that already exported it
         const hasPtrZip = ((STATUS.exports && STATUS.exports.windows_zips) || []).some(z => /_PointerOnly\.zip$/i.test(z.name));
         document.getElementById("cb-ptronly").checked = hasPtrZip;
-        // Collapse the New Project form and Welcome Guide when inspecting an existing project past init
-        const createBox = document.getElementById("create-project-box");
-        if (createBox) createBox.open = (m.stage === "init");
-        const welcomeBox = document.getElementById("novice-home-cards");
-        if (welcomeBox) welcomeBox.open = false;
       }
       document.getElementById("cur-proj-name").textContent = `${m.display_title} (${m.project_name})`;
       const staleKeys = Object.keys(STATUS.stale_artifacts || {});
@@ -1213,12 +1236,17 @@
       syncPackageModeFromGates();
       renderPlanEditor(m);
       await renderProjectAssets(m);
+      if (CURRENT !== name) return;
       renderExports(STATUS.exports, m.project_name);
       updateStageUi();
-      await loadTaskCards();
+      document.body.classList.add("working");
       if (isNewSelection && opts.autoSwitchTab !== false) {
+        // Restore navigation before the optional prompt cards finish loading.
         showTab(targetTabForStage(m.stage, STATUS.valid_gates, m));
+        if (ACTIVE_TAB !== 3) await loadTaskCards();
       } else {
+        await loadTaskCards();
+        if (CURRENT !== name) return;
         if (ACTIVE_TAB === 3) { await loadEyeSummary(); await loadEyeAnnotator(); }
         if (ACTIVE_TAB === 4) await loadHotspotPreview();
       }
@@ -1238,51 +1266,54 @@
 
     function renderPlanEditor(m) {
       const p = m.palette;
-      byId("plan-editor").oninput = () => { byId("plan-editor").dataset.dirty = "true"; };
+      byId("plan-editor").oninput = () => {
+        byId("plan-editor").dataset.dirty = "true";
+        byId("btn-save-plan").hidden = false;
+      };
+      byId("btn-save-plan").hidden = true;
       delete byId("plan-editor").dataset.dirty;
 
       const enc = encodeURIComponent(m.project_name);
       const refThumb = (m.source_image && STATUS.assets && STATUS.assets.source_exists)
-        ? `<img class="thumb-preview" src="/files/${enc}/${m.source_image}?t=${Date.now()}" alt="当前参考图" title="当前角色参考图" />`
+        ? `<img class="thumb-preview" src="/files/${enc}/${m.source_image}?t=${Date.now()}" alt="${L("参考图片","Reference image")}" />`
         : "";
       const styleOpts = [
-        ["chibi_bold", L("可爱粗描边 Q版风","Chibi")],
-        ["flat_clean", L("极简轻扁平风","Flat")],
-        ["tech_sharp", L("锐利科技/赛博风","Tech")],
-        ["pixel_retro", L("复古像素风","Pixel")],
+        ["chibi_bold", L("可爱粗描边","Chibi")],
+        ["flat_clean", L("简约扁平","Flat")],
+        ["tech_sharp", L("锐利科技","Tech")],
+        ["pixel_retro", L("复古像素","Pixel")],
       ];
       const motifOpts = [
-        ["star", L("星芒 star","Star")], ["wheat", L("稻穗 wheat","Wheat")], ["paw", L("猫爪 paw","Paw")],
-        ["petal", L("花瓣 petal","Petal")], ["diamond", L("菱晶 diamond","Diamond")], ["dot", L("圆点 dot","Dot")],
+        ["star", L("星芒","Star")], ["wheat", L("稻穗","Wheat")], ["paw", L("猫爪","Paw")],
+        ["petal", L("花瓣","Petal")], ["diamond", L("菱晶","Diamond")], ["dot", L("圆点","Dot")],
       ];
 
       document.getElementById("plan-editor").innerHTML = `
-        <div class="row" style="margin-bottom:8px;align-items:center;">
-          ${refThumb}
-          <div style="flex:1;min-width:220px;">
-            <div class="row" style="margin-bottom:6px;">
-              <label>${L("描边","Outline")} <input type="color" id="ed-outline" value="${escapeHtml(p.outline)}" oninput="document.getElementById('ed-outline-hex').textContent=this.value.toUpperCase()" /> <code class="hex-tag" id="ed-outline-hex">${escapeHtml(String(p.outline||'').toUpperCase())}</code></label>
-              <label>${L("底色","Fill")} <input type="color" id="ed-fill" value="${escapeHtml(p.fill)}" oninput="document.getElementById('ed-fill-hex').textContent=this.value.toUpperCase()" /> <code class="hex-tag" id="ed-fill-hex">${escapeHtml(String(p.fill||'').toUpperCase())}</code></label>
-              <label>${L("强调","Accent")} <input type="color" id="ed-accent" value="${escapeHtml(p.accent)}" oninput="document.getElementById('ed-accent-hex').textContent=this.value.toUpperCase()" /> <code class="hex-tag" id="ed-accent-hex">${escapeHtml(String(p.accent||'').toUpperCase())}</code></label>
-            </div>
-            <div class="row">
-              <label>${L("抠图背景色","Key color")} <select id="ed-chroma">
-                <option value="#FF00FF" ${p.chroma_bg==="#FF00FF"?"selected":""}>#FF00FF ${L("品红","Magenta")}</option>
-                <option value="#00FF00" ${p.chroma_bg==="#00FF00"?"selected":""}>#00FF00 ${L("绿幕","Green")}</option>
-                <option value="#00FFFF" ${p.chroma_bg==="#00FFFF"?"selected":""}>#00FFFF ${L("青幕","Cyan")}</option>
+        <div class="design">
+          <div class="artboard">${refThumb}</div>
+          <div class="adjustments">
+            <label class="field">${L("指针样式","Style")} <select id="ed-style">
+              ${styleOpts.map(([k, lbl]) => `<option value="${k}" ${m.pointer_style===k?"selected":""}>${lbl}</option>`).join("")}
+            </select></label>
+            <label class="field">${L("装饰图案","Motif")} <select id="ed-motif">
+              ${motifOpts.map(([k, lbl]) => `<option value="${k}" ${m.motif===k?"selected":""}>${lbl}</option>`).join("")}
+            </select></label>
+            <div class="field"><span>${L("配色","Colors")}</span><div class="swatches">
+              ${[["outline", L("描边","Outline")], ["fill", L("底色","Fill")], ["accent", L("点缀","Accent")]].map(
+                ([k,label]) => `<label><input type="color" id="ed-${k}" value="${escapeHtml(p[k])}"/>${label}</label>`
+              ).join("")}
+            </div></div>
+            <details class="design-extra">
+              <summary>${L("更多选项","More options")}</summary>
+              <label class="field">${L("抠图背景","Key color")} <select id="ed-chroma">
+                ${[["#FF00FF",L("品红","Magenta")],["#00FF00",L("绿幕","Green")],["#00FFFF",L("青幕","Cyan")]].map(
+                  ([k,v]) => `<option value="${k}" ${p.chroma_bg===k?"selected":""}>${v}</option>`
+                ).join("")}
               </select></label>
-            </div>
+              <label class="field">${L("动画帧率","Frame rate")} <input type="number" id="ed-fps" value="${m.fps}" min="4" max="30"/></label>
+              <label><input type="checkbox" id="ed-transparent" ${m.transparent_stickers!==false?"checked":""}/> ${L("表情包透明背景","Transparent stickers")}</label>
+            </details>
           </div>
-        </div>
-        <div class="row" style="margin-bottom:8px;">
-          <label>${L("指针风","Style")} <select id="ed-style">
-            ${styleOpts.map(([k, lbl]) => `<option value="${k}" ${m.pointer_style===k?"selected":""}>${lbl}</option>`).join("")}
-          </select></label>
-          <label>${L("纹样","Motif")} <select id="ed-motif">
-            ${motifOpts.map(([k, lbl]) => `<option value="${k}" ${m.motif===k?"selected":""}>${lbl}</option>`).join("")}
-          </select></label>
-          <label>FPS <input type="number" id="ed-fps" value="${m.fps}" min="4" max="30" style="width:64px;" /></label>
-          <label><input type="checkbox" id="ed-transparent" ${m.transparent_stickers!==false?"checked":""} /> ${L("透明GIF","Transparent GIF")}</label>
         </div>
       `;
 
@@ -1651,8 +1682,12 @@
 
     async function quickFromForm() {
       const f = SOURCE_FILE_OBJ || document.getElementById("new-image").files[0];
-      if (!f) return toast("请先选择或粘贴一张图片再运行单图离线简易模式", true);
-      const name = document.getElementById("new-name").value.trim() || "quick_cursor";
+      if (!f) return toast(L("请选择图片", "Choose an image first."), true);
+      const name = byId("new-name").value.trim();
+      if (!name) {
+        byId("new-name").focus();
+        return toast(L("请给作品起个名字", "Enter a project name."), true);
+      }
       try {
         const b64 = await fileToB64(f);
         await runAsyncJob({
@@ -1685,9 +1720,8 @@
       } catch (e) { toast(e.message, true); }
     }
 
-    async function runDemoAsync(forceOverwrite=false) {
-      const mascotSel = document.getElementById("demo-mascot-sel");
-      const mascot = (mascotSel && mascotSel.value) || "demo_mascot";
+    async function runDemoAsync() {
+      const mascot = document.querySelector('#demo-mascot-sel [aria-pressed="true"]').dataset.mascot;
       const projMap = { demo_mascot: "demo_starfox", demo_robo: "demo_pixelbot", demo_sprite: "demo_mistyleaf" };
       const projName = projMap[mascot] || "demo_starfox";
       if (META?.projects.some(p => p.project_name === projName)) return selectProject(projName);
@@ -1698,7 +1732,7 @@
           mascot,
           presets: ["C"],
           platforms: ["windows", "macos"],
-          overwrite: forceOverwrite === true,
+          overwrite: false,
         }, CS_I18N.isZh() ? `离线示例构建 (${projName})` : `Offline Demo (${projName})`, async (res) => {
           await loadMeta();
           await selectProject(res.project_name);
@@ -1706,7 +1740,7 @@
           toast(CS_I18N.isZh() ? "示例已创建。请逐步确认方案、试水图和成品。" : "Offline demo created! Review and approve each step to preview and export.");
         });
       } catch (e) {
-        if (!forceOverwrite && e.status === 409 && /already exists/i.test(e.message || "")) {
+        if (e.status === 409 && /already exists/i.test(e.message || "")) {
           return selectProject(projName);
         }
         toast(e.message, true);
@@ -2138,6 +2172,7 @@
             if (checked !== undefined) byId(id).checked = checked;
           }
           byId("plan-editor").dataset.dirty = "true";
+          byId("btn-save-plan").hidden = false;
         }
         renderProjectAssets(m);
         loadTaskCards();

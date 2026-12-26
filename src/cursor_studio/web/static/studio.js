@@ -2,13 +2,32 @@
 const byId = id => document.getElementById(id);
 const L = (zh, en) => CS_I18N.isZh() ? zh : en;
 
-function showMascot() {
-  byId("character").src = "/static/" + byId("demo-mascot-sel").value + ".gif";
+function showMascot(button) {
+  const key = button.dataset.mascot;
+  byId("examples").dataset.theme = key;
+  byId("character").src = "/static/" + key + ".gif";
+  for (const option of byId("demo-mascot-sel").children) {
+    option.setAttribute("aria-pressed", String(option === button));
+  }
 }
+
+document.addEventListener("click", event => {
+  const settings = byId("advanced-providers-drawer");
+  if (settings.open && !settings.contains(event.target)) settings.open = false;
+});
+
+document.addEventListener("keydown", event => {
+  const settings = byId("advanced-providers-drawer");
+  if (event.key === "Escape" && settings.open) {
+    settings.open = false;
+    settings.querySelector("summary").focus();
+  }
+});
 
 function chooseMethod() {
   const quick = byId("method").value === "quick";
   byId("btn-init-project").hidden = quick;
+  byId("project-settings").querySelector("summary").textContent = quick ? CS_I18N.t("project-settings") : CS_I18N.t("custom");
   byId("btn-quick-form").hidden = !quick;
   byId("manual-only").hidden = quick;
   byId("new-notes").hidden = quick;
@@ -17,6 +36,7 @@ function chooseMethod() {
 
 function prepareSource(file) {
   byId("creation").hidden = false;
+  byId("start").classList.add("creating");
   byId("dz-source").classList.add("selected");
   byId("dz-source-label").textContent = file.name || L("剪贴板图片", "Pasted picture");
   const field = byId("new-name");
@@ -46,6 +66,11 @@ function openWork(select) {
 }
 
 function syncLanguage() {
+  chooseMethod();
+  byId("project-select").setAttribute("aria-label", L("打开作品","Open a project"));
+  byId("demo-mascot-sel").setAttribute("aria-label", L("选择示例角色","Choose a character"));
+  byId("advanced-providers-drawer").querySelector("summary").title = L("设置","Settings");
+  for (const option of byId("demo-mascot-sel").children) option.title = option.textContent.trim();
   for (const key of Object.keys(CARD_LANG)) CARD_LANG[key] = L("zh", "en");
   if (SOURCE_FILE_OBJ) byId("dz-source-label").textContent = SOURCE_FILE_OBJ.name || L("剪贴板图片", "Pasted picture");
 }
@@ -57,7 +82,7 @@ function syncStudio() {
   const allowed = [true, vg.planned, vg.pilot_approved, vg.static_approved, vg.static_approved];
   allowed.forEach((ok, i) => {
     byId("tab-" + i).disabled = !ok;
-    byId("tab-" + i).classList.toggle("done", !!allowed[i + 1] && i < 3 || (i === 3 && !!vg.animated_approved));
+    byId("tab-" + i).classList.toggle("done", i < 3 ? !!allowed[i + 1] : i === 3 && !!vg.animated_approved);
   });
   byId("cur-proj-name").textContent = m.display_title || m.project_name;
   byId("pilot-tools").open = !quick && !STATUS.assets.pilot_preview_exists;
