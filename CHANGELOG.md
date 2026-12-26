@@ -1,0 +1,50 @@
+# Changelog
+
+All notable changes to Cursor Studio are documented in this file.
+
+## [1.0.0rc7] — Local release candidate
+
+- Start from a picture or a demo. Review the current step, then open optional controls when needed.
+- Authorization for a remote image transfer is independent of authorization to spend credits.
+- Animated sticker downloads verify each GIF against its build digest. Rebuild and review older animations once.
+- The Windows theme installer checks all 17 cursor paths when restoring legacy backups.
+- English review and system prompts, Chinese installation guides, and mobile downloads have been updated.
+- Packages include project, asset and third-party notices. Manual candidate builds check the selected commit and optional tag before either platform builds.
+
+## [1.0.0rc6] — Open-Source & Productization Candidate
+
+### Fixed (Core Reliability)
+- **Unified animation engine version (`ANIMATION_ENGINE_VERSION = "v2"`)**: Shared across animation preview, animation cache, Gate 4 revision fingerprints, dual-platform packaging cache, and export verification. Upgrading older projects with different rendered animation frames now reliably invalidates stale Gate 4 approvals without invalidating unchanged static caches.
+- **Deadlock-free stage rollback & upgrade path**: Rebuilding animation on upgraded `animated_approved`, `packaged`, or `applied` projects now transitions cleanly to `animated_ready` for Gate 4 re-approval while preserving `last_applied` history and untouched static approvals.
+- **Strict 17-state sticker ZIP integrity & formal gate enforcement**: Extracted `export_service.py`; sticker ZIP exports now pack ONLY the exact 17 manifest-tracked files (excluding `draft.*` and stray files), verify every PNG/GIF decodes cleanly via Pillow, hold the per-project lock during export, enforce formal Gate 3 / Gate 4 approval, and separate unapproved preview drafts (`?draft=1` → `*_DRAFT_unapproved.zip`).
+- **Unified eye readiness parity & caching**: Eye summary, eye annotator, and 256px/320px animation renderers share `resolve_blink_plan`, report 7 explicit reason codes, reject misaligned closed-eye references consistently, and memoize per-file results for snappy UI response.
+
+### Added (Product, Security & Open-Source)
+- **Windows x64 Zero-Install Portable Edition (`CursorStudio.exe`)**: Reproducible PyInstaller `--onedir` build (`scripts/build_portable.py`), auto port-conflict fallback, single-instance reuse, explicit browser shutdown, Unicode/space/apostrophe path safety, and separated `%LOCALAPPDATA%\CursorStudio\projects` user workspace.
+- **One-Click Complete Windows Cursor Theme Pack ZIP**: Download a single self-contained archive (`Install.bat`, `Restore.bat`, `README.txt`, `Preview.png`, `SHA256SUMS`, `scripts/installer.ps1`, `cursors/<Scheme>/`) with persistent backup at `%LOCALAPPDATA%\CursorStudio\backup_previous_cursors.json`, SHA-256 preflight, and atomic rollback.
+- **Full Simplified Chinese & English Workbench i18n**: Modular zero-Node localization (`locales/zh-CN.json`, `locales/en-US.json`, `i18n.js`), novice 4-path onboarding guide, plain-language review labels, and light/dark preview backdrop toggles.
+- **Local Web & ComfyUI Privacy Hardening**: Loopback-only default bind (`--allow-remote` required otherwise), `Host` header validation, browser `Origin`/`Referer`/`Sec-Fetch-Site` + per-session `X-Cursor-Studio-Token` CSRF defense, 48 MB request cap, 40 MP decompression-bomb pixel cap, secret redaction, strict local vs. remote `COMFYUI_URL` classification with zero passive remote probing, same-origin redirect enforcement, and separate `--confirm-upload` authorization.
+- **Original Open-Source Brand Visuals & 3 Demo Mascots**: Original SVG/PNG/ICO logo, Sunny Fox, PixelBot, and Misty Leaf procedural mascots, real software-rendered showcase visuals, and canonical resource sync verification (`scripts/sync_resources.py`).
+- **Complete Open-Source Documentation & GitHub Templates**: Bilingual READMEs, `PRIVACY.md`, `SECURITY.md`, `ASSETS_LICENSE.md`, `THIRD_PARTY_NOTICES.md`, `CODE_OF_CONDUCT.md`, `ROADMAP.md`, `docs/` guides, Issue/PR templates, least-privilege 12-job CI workflow, and manual-only release workflow.
+
+## [1.0.0rc5]
+
+- Added 2-pass face-enclosed dark-iris eye detector and IoU-guarded closed-eye reference compositing (`raw/blink_Normal.png`).
+- Added 17-state eye readiness summary, standalone sticker ZIP downloads, and improved Web Workbench stage guidance.
+
+## [1.0.0rc4]
+
+- Improved Web Workbench preview ordering, monotonic hotspot preview requests, static/animated script separation, and error rendering.
+
+## [1.0.0rc3]
+
+- Hardened portable PowerShell installer with embedded per-file length/SHA-256 checks, strict 32-bit unsigned `REG_DWORD` backup validation, and cross-version INF/ZIP cache refresh.
+
+## [1.0.0rc2]
+
+- Stabilized transactional Windows installer v2 metadata preservation (registry existence & value kind) and atomic rollback.
+
+## [1.0.0rc1]
+
+- Pivoted to open, AI-platform-agnostic `manual`-first workflow with bilingual prompt task cards, portable Task Pack ZIP, external AI JSON validator, local offline QA checker, direct 17-state sprite import, and optional B-frame import.
+- Established 5-stage human-gated state machine, incremental packaging cache, 7-tier `cuRs` PNG-in-CUR `.ani`, 44-ID macOS `.cape`, and 3-tier verification.

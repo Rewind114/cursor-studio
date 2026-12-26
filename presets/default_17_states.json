@@ -1,0 +1,304 @@
+{
+  "schema_version": "1.0",
+  "states": [
+    {
+      "id": 1,
+      "key": "Normal",
+      "file": "Normal.ani",
+      "win_reg": "Arrow",
+      "inf_key": "pointer",
+      "cn": "普通选择",
+      "en": "Normal Select",
+      "pose_prompt": "Gentle warm happy smile, both eyes open, friendly relaxed bust pose holding signature motif item",
+      "motion_preset": "idle_breathe",
+      "particle": "sparkle",
+      "blink": true,
+      "mac_ids": [
+        "com.apple.coregraphics.Arrow",
+        "com.apple.coregraphics.ArrowCtx",
+        "com.apple.coregraphics.ArrowS",
+        "com.apple.cursor.24"
+      ]
+    },
+    {
+      "id": 2,
+      "key": "Help",
+      "file": "Help.ani",
+      "win_reg": "Help",
+      "inf_key": "help",
+      "cn": "帮助选择",
+      "en": "Help Select",
+      "pose_prompt": "Curious puzzled expression, head tilted slightly, one hand raised near ear or chin wondering",
+      "motion_preset": "curious_tilt",
+      "particle": "sparkle",
+      "blink": true,
+      "mac_ids": [
+        "com.apple.cursor.40"
+      ]
+    },
+    {
+      "id": 3,
+      "key": "Working",
+      "file": "Working.ani",
+      "win_reg": "AppStarting",
+      "inf_key": "working",
+      "cn": "后台工作",
+      "en": "Working in Background",
+      "pose_prompt": "Focused diligent expression looking slightly down, busy working with a small prop in hands",
+      "motion_preset": "work_bob",
+      "particle": "fall_item",
+      "blink": false,
+      "animated_pointer": true,
+      "mac_ids": [
+        "com.apple.coregraphics.Wait"
+      ]
+    },
+    {
+      "id": 4,
+      "key": "Busy",
+      "file": "Busy.ani",
+      "win_reg": "Wait",
+      "inf_key": "busy",
+      "cn": "忙碌",
+      "en": "Busy",
+      "pose_prompt": "Flustered hurried cute expression with small sweat drop and round open mouth, frantically tending prop",
+      "motion_preset": "busy_wiggle",
+      "particle": "droplet",
+      "blink": false,
+      "animated_pointer": true,
+      "mac_ids": [
+        "com.apple.cursor.14",
+        "com.apple.cursor.15",
+        "com.apple.cursor.16",
+        "com.apple.cursor.4"
+      ]
+    },
+    {
+      "id": 5,
+      "key": "Precision",
+      "file": "Precision.ani",
+      "win_reg": "Crosshair",
+      "inf_key": "precision",
+      "cn": "精确选择",
+      "en": "Precision Select",
+      "pose_prompt": "Playful winking expression, peering closely through a round magnifying glass at a tiny detail",
+      "motion_preset": "peer_lean",
+      "particle": "lens_glint",
+      "blink": false,
+      "mac_ids": [
+        "com.apple.cursor.20",
+        "com.apple.cursor.41",
+        "com.apple.cursor.7",
+        "com.apple.cursor.8"
+      ]
+    },
+    {
+      "id": 6,
+      "key": "Text",
+      "file": "Text.ani",
+      "win_reg": "IBeam",
+      "inf_key": "text",
+      "cn": "文本选择",
+      "en": "Text Select",
+      "pose_prompt": "Calm peaceful smile looking slightly down, holding open a cute hardcover book",
+      "motion_preset": "calm_read",
+      "particle": "sparkle",
+      "blink": true,
+      "mac_ids": [
+        "com.apple.coregraphics.IBeam",
+        "com.apple.coregraphics.IBeamS",
+        "com.apple.coregraphics.IBeamXOR",
+        "com.apple.cursor.26"
+      ]
+    },
+    {
+      "id": 7,
+      "key": "HandWriting",
+      "file": "HandWriting.ani",
+      "win_reg": "NWPen",
+      "inf_key": "hand",
+      "cn": "手写",
+      "en": "Handwriting",
+      "pose_prompt": "Cheerful smiling expression holding a pen or brush and writing happily on a small note or scroll",
+      "motion_preset": "write_stroke",
+      "particle": "sparkle",
+      "blink": true,
+      "mac_ids": [
+        "com.apple.cursor.11",
+        "com.apple.cursor.12"
+      ]
+    },
+    {
+      "id": 8,
+      "key": "Unavailable",
+      "file": "Unavailable.ani",
+      "win_reg": "No",
+      "inf_key": "unavailable",
+      "cn": "不可用",
+      "en": "Unavailable",
+      "pose_prompt": "Cute grumpy puffed-cheek pout holding up an index finger in a firm no-no gesture",
+      "motion_preset": "no_shake",
+      "particle": "cross_pop",
+      "blink": false,
+      "mac_ids": [
+        "com.apple.cursor.3"
+      ]
+    },
+    {
+      "id": 9,
+      "key": "Vertical",
+      "file": "Vertical.ani",
+      "win_reg": "SizeNS",
+      "inf_key": "vert",
+      "cn": "垂直调整",
+      "en": "Vertical Resize",
+      "pose_prompt": "Delighted bright smile stretching or measuring vertical height with raised flat hand",
+      "motion_preset": "vertical_stretch",
+      "particle": "sparkle",
+      "blink": true,
+      "mac_ids": [
+        "com.apple.cursor.21",
+        "com.apple.cursor.22",
+        "com.apple.cursor.23",
+        "com.apple.cursor.31",
+        "com.apple.cursor.32",
+        "com.apple.cursor.36"
+      ]
+    },
+    {
+      "id": 10,
+      "key": "Horizontal",
+      "file": "Horizontal.ani",
+      "win_reg": "SizeWE",
+      "inf_key": "horz",
+      "cn": "水平调整",
+      "en": "Horizontal Resize",
+      "pose_prompt": "Playful winking smile with hair or accessories blown dramatically sideways by a breeze",
+      "motion_preset": "wind_wave",
+      "particle": "wind_ribbon",
+      "blink": false,
+      "mac_ids": [
+        "com.apple.cursor.17",
+        "com.apple.cursor.18",
+        "com.apple.cursor.19",
+        "com.apple.cursor.27",
+        "com.apple.cursor.28",
+        "com.apple.cursor.38"
+      ]
+    },
+    {
+      "id": 11,
+      "key": "Diagonal1",
+      "file": "Diagonal1.ani",
+      "win_reg": "SizeNWSE",
+      "inf_key": "dgn1",
+      "cn": "斜角调整1",
+      "en": "Diagonal Resize 1",
+      "pose_prompt": "Cute flustered teary-eyed expression tilting diagonally while hugging a small pouch or prop",
+      "motion_preset": "diag_shiver",
+      "particle": "fall_item",
+      "blink": false,
+      "mac_ids": [
+        "com.apple.cursor.33",
+        "com.apple.cursor.34",
+        "com.apple.cursor.35"
+      ]
+    },
+    {
+      "id": 12,
+      "key": "Diagonal2",
+      "file": "Diagonal2.ani",
+      "win_reg": "SizeNESW",
+      "inf_key": "dgn2",
+      "cn": "斜角调整2",
+      "en": "Diagonal Resize 2",
+      "pose_prompt": "Peaceful serene resting pose with both eyes gently closed and rosy blush",
+      "motion_preset": "serene_rest",
+      "particle": "sparkle",
+      "blink": false,
+      "mac_ids": [
+        "com.apple.cursor.29",
+        "com.apple.cursor.30",
+        "com.apple.cursor.37"
+      ]
+    },
+    {
+      "id": 13,
+      "key": "Move",
+      "file": "Move.ani",
+      "win_reg": "SizeAll",
+      "inf_key": "move",
+      "cn": "移动",
+      "en": "Move",
+      "pose_prompt": "Determined cute expression carrying a cozy box, basket, or bundle with both hands",
+      "motion_preset": "carry_waddle",
+      "particle": "steam",
+      "blink": true,
+      "mac_ids": [
+        "com.apple.coregraphics.Move",
+        "com.apple.cursor.39"
+      ]
+    },
+    {
+      "id": 14,
+      "key": "Alternate",
+      "file": "Alternate.ani",
+      "win_reg": "UpArrow",
+      "inf_key": "alternate",
+      "cn": "候选选择",
+      "en": "Alternate Select",
+      "pose_prompt": "Joyful beaming closed-eye smile giving an enthusiastic thumbs-up gesture",
+      "motion_preset": "cheer_bounce",
+      "particle": "sparkle",
+      "blink": false,
+      "mac_ids": [
+        "com.apple.coregraphics.Alias"
+      ]
+    },
+    {
+      "id": 15,
+      "key": "Link",
+      "file": "Link.ani",
+      "win_reg": "Hand",
+      "inf_key": "link",
+      "cn": "链接选择",
+      "en": "Link Select",
+      "pose_prompt": "Warm hospitable smile holding a steaming cup of tea or favorite drink with both hands",
+      "motion_preset": "warm_sway",
+      "particle": "steam",
+      "blink": true,
+      "mac_ids": [
+        "com.apple.cursor.13",
+        "com.apple.cursor.2"
+      ]
+    },
+    {
+      "id": 16,
+      "key": "Pin",
+      "file": "Pin.ani",
+      "win_reg": "Pin",
+      "inf_key": "pin",
+      "cn": "位置选择",
+      "en": "Location Select",
+      "pose_prompt": "Curious surprised expression holding and pointing at a cute wooden signpost or map card",
+      "motion_preset": "pin_hop",
+      "particle": "beacon_ring",
+      "blink": true,
+      "mac_ids": []
+    },
+    {
+      "id": 17,
+      "key": "Person",
+      "file": "Person.ani",
+      "win_reg": "Person",
+      "inf_key": "person",
+      "cn": "人员选择",
+      "en": "Person Select",
+      "pose_prompt": "Blissful joyful closed-eye smile holding a favorite snack or rice bowl and spoon happily",
+      "motion_preset": "eat_scoop",
+      "particle": "steam",
+      "blink": false,
+      "mac_ids": []
+    }
+  ]
+}

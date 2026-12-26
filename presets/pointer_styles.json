@@ -1,0 +1,65 @@
+{
+  "styles": {
+    "chibi_bold": {
+      "name": "可爱粗描边 Q 版风",
+      "description": "圆润粗深色外描边、温暖底色与主题强调色，适合二次元/萌宠/Q版角色",
+      "stroke_ratio": 1.0,
+      "corner_roundness": 1.0,
+      "motif": "star"
+    },
+    "flat_clean": {
+      "name": "极简轻扁平风",
+      "description": "更纤细利落的描边与清爽现代圆角，适合极简插画或头像",
+      "stroke_ratio": 0.65,
+      "corner_roundness": 0.75,
+      "motif": "dot"
+    },
+    "tech_sharp": {
+      "name": "锐利科技/赛博风",
+      "description": "利落折角与几何高亮，适合机甲、科幻、电竞或冷色调角色",
+      "stroke_ratio": 0.75,
+      "corner_roundness": 0.25,
+      "motif": "diamond"
+    },
+    "pixel_retro": {
+      "name": "复古像素风",
+      "description": "阶梯像素化轮廓与硬朗颗粒质感，适合像素风角色与游戏同人",
+      "stroke_ratio": 0.9,
+      "corner_roundness": 0.3,
+      "motif": "star",
+      "pixelate_grid": 24
+    }
+  },
+  "ratio_presets": {
+    "A": {
+      "label": "迷你指针 · 最大角色",
+      "pointer_px_256": 48,
+      "chibi_max_h_256": 228,
+      "chibi_anchor_256": [128, 248]
+    },
+    "B": {
+      "label": "小指针 · 更大角色",
+      "pointer_px_256": 80,
+      "chibi_max_h_256": 206,
+      "chibi_anchor_256": [146, 244]
+    },
+    "C": {
+      "label": "标准指针 · 大角色（推荐）",
+      "pointer_px_256": 112,
+      "chibi_max_h_256": 182,
+      "chibi_anchor_256": [164, 244]
+    },
+    "D": {
+      "label": "加大指针 · 中角色",
+      "pointer_px_256": 136,
+      "chibi_max_h_256": 154,
+      "chibi_anchor_256": [180, 248]
+    },
+    "E": {
+      "label": "特大指针 · 小角色",
+      "pointer_px_256": 164,
+      "chibi_max_h_256": 126,
+      "chibi_anchor_256": [196, 250]
+    }
+  }
+}

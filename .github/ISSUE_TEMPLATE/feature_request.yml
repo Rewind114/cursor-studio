@@ -1,0 +1,31 @@
+name: Feature Request
+description: Suggest an enhancement or new capability for Cursor Studio
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: User Scenario
+      description: Who needs this feature and in what workflow?
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to Solve
+      description: What limitation or friction are you encountering today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Behavior
+      description: Describe the solution you would like to see (keeping offline-first & minimal dependencies in mind).
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Acceptable Alternatives (Optional)
+      description: Are there simpler workarounds or partial improvements that would still help?

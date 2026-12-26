@@ -1,0 +1,2156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cursor Studio — 开放式个性鼠标 & 表情包工作台</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <script src="/static/i18n.js"></script>
+  <style>
+    :root {
+      --bg: #f6f3eb; --panel: #ffffff; --panel2: #fbf9f3; --border: #e5dcc8;
+      --ink: #1d2038; --muted: #686b7d; --accent: #dfa93f; --accent-ink: #1d2038;
+      --ok: #268952; --warn: #c77b16; --err: #c93b3b; --blue: #3b6fd8;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, "Microsoft YaHei", "PingFang SC", sans-serif; background: var(--bg); color: var(--ink); }
+    header {
+      background: var(--ink); color: #fffdf8; padding: 14px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    }
+    header h1 { margin: 0; font-size: 19px; letter-spacing: .4px; }
+    .hdr-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .wrap { max-width: 1280px; margin: 18px auto 60px; padding: 0 18px; }
+    .btn {
+      border: 1.5px solid var(--border); background: var(--panel); color: var(--ink);
+      padding: 7px 13px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    .btn-dark { background: #2d3356; border-color: #464e7d; color: #fff; }
+    .btn-danger { background: #fff0f0; border-color: #ebb4b4; color: var(--err); }
+    .btn-sm { padding: 4px 9px; font-size: 11.5px; border-radius: 8px; }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    select, input[type="text"], input[type="number"], textarea {
+      border: 1.5px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 13px; background: #fff; color: var(--ink);
+    }
+    .stepper { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 16px; }
+    @media (max-width: 820px) { .stepper { grid-template-columns: repeat(2, 1fr); } }
+    .step-tab {
+      background: var(--panel); border: 1.5px solid var(--border); border-radius: 12px;
+      padding: 10px 12px; cursor: pointer; text-align: left;
+    }
+    .step-tab.active { border-color: var(--accent); background: #fffaf0; box-shadow: 0 4px 12px rgba(223,169,63,.16); }
+    .step-tab .num { font-size: 11px; color: var(--muted); font-weight: 700; }
+    .step-tab .ttl { font-size: 14px; font-weight: 800; margin-top: 2px; }
+    .card {
+      background: var(--panel); border: 1.5px solid var(--border); border-radius: 16px;
+      padding: 18px 20px; margin-bottom: 16px;
+    }
+    .card h2 { margin: 0 0 10px; font-size: 17px; }
+    .card h3 { margin: 14px 0 8px; font-size: 14.5px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+    .grid17 { display: grid; grid-template-columns: repeat(auto-fill, minmax(162px, 1fr)); gap: 10px; margin-top: 10px; }
+    .mini-card {
+      border: 1.5px solid var(--border); border-radius: 12px; padding: 8px; text-align: center; background: var(--panel2);
+    }
+    .mini-card img { width: 104px; height: 104px; object-fit: contain; display: block; margin: 0 auto 4px; }
+    .pill {
+      display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      background: #efe7d5; color: var(--ink);
+    }
+    .pill.ok { background: #def5e7; color: var(--ok); }
+    .pill.warn { background: #fef1d8; color: var(--warn); }
+    .pill.err { background: #fde3e3; color: var(--err); }
+    pre.prompt-box {
+      background: #1a1e30; color: #eceaf6; padding: 12px; border-radius: 10px;
+      max-height: 220px; overflow: auto; font-size: 12px; white-space: pre-wrap; margin: 8px 0 0;
+    }
+    img.preview-wide { max-width: 100%; border-radius: 12px; border: 1px solid var(--border); display: block; margin-top: 8px; }
+    #toast {
+      position: fixed; right: 20px; top: 18px; background: var(--ink); color: #fff;
+      padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; display: none; z-index: 120; max-width: 520px;
+      box-shadow: 0 8px 24px rgba(0,0,0,.22); cursor: pointer;
+    }
+    .hidden { display: none !important; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .verify-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 10px; }
+    @media (max-width: 780px) { .verify-grid { grid-template-columns: 1fr; } }
+    .v-box { border: 1.5px solid var(--border); border-radius: 12px; padding: 12px; background: var(--panel2); }
+    .warn-box { border: 1.5px solid #e6c278; background: #fff9eb; border-radius: 12px; padding: 12px; margin-top: 12px; }
+    .prereq-banner { border: 1.5px solid #e6c278; background: #fff8e6; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; color: #7a4b06; }
+    .bottom-gate-bar {
+      border: 1.5px solid var(--accent); background: #fffaf0; border-radius: 12px; padding: 10px 14px;
+      margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .qa-box { border: 1.5px solid var(--border); background: #f8fafc; border-radius: 12px; padding: 12px; margin-top: 10px; }
+    .qa-box.good { border-color: #9dd9b8; background: #f2fbf6; }
+    .qa-box.warn { border-color: #e9c67a; background: #fffaf0; }
+    .qa-box.needs_rework { border-color: #eba8a8; background: #fff4f4; }
+    #job-banner {
+      position: sticky; top: 8px; z-index: 60;
+      border: 1.5px solid var(--blue); background: #f2f6ff; border-radius: 14px;
+      padding: 12px 16px; margin-bottom: 14px; box-shadow: 0 6px 18px rgba(59,111,216,.16);
+    }
+    .hex-tag { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: var(--muted); background: #f1ede2; padding: 1px 6px; border-radius: 6px; }
+    .thumb-preview { width: 58px; height: 58px; object-fit: contain; border-radius: 10px; border: 1.5px solid var(--border); background: #fff; }
+    .eye-summary-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .eye-chip {
+      border: 1.5px solid var(--border); background: #fff; color: var(--ink); border-radius: 999px;
+      padding: 3px 9px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+    }
+    .eye-chip.ok { border-color: #8fd2ae; background: #edfbf3; color: var(--ok); }
+    .eye-chip.warn { border-color: #e9a3a3; background: #fff1f1; color: var(--err); }
+    .eye-chip.active { outline: 2px solid var(--accent); }
+    .pose-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+    .pose-table th, .pose-table td { border-bottom: 1px solid var(--border); padding: 5px 6px; text-align: left; vertical-align: top; }
+    .pose-table th { color: var(--muted); font-weight: 700; }
+    .progress-track { width: 100%; height: 10px; background: #dbe5fa; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--blue), var(--accent)); width: 0%; }
+    .canvas-stage {
+      background-image:
+        linear-gradient(45deg, #e7e2d5 25%, transparent 25%),
+        linear-gradient(-45deg, #e7e2d5 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #e7e2d5 75%),
+        linear-gradient(-45deg, transparent 75%, #e7e2d5 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+      border: 1.5px solid var(--border); border-radius: 12px; cursor: crosshair; display: block;
+    }
+    .tool-box { border: 1.5px solid var(--border); border-radius: 14px; padding: 14px; background: var(--panel2); margin-top: 12px; }
+    .dropzone {
+      border: 2px dashed #cbbba0; border-radius: 12px; padding: 12px 14px; background: #fdfbf6;
+      text-align: center; cursor: pointer; margin: 8px 0; transition: border-color .15s, background .15s;
+    }
+    .dropzone.dragover { border-color: var(--accent); background: #fff6df; }
+    .dropzone strong { display: block; font-size: 13px; margin-bottom: 3px; }
+    .hover-pad {
+      width: 180px; height: 120px; border: 2px dashed var(--accent); border-radius: 12px;
+      background: #fff; display: flex; align-items: center; justify-content: center; text-align: center;
+      font-size: 12px; color: var(--muted); user-select: none;
+    }
+    details.adv-drawer {
+      border: 1.5px solid var(--border); border-radius: 12px; padding: 10px 14px; background: var(--panel2); margin-top: 10px;
+    }
+    details.adv-drawer summary { cursor: pointer; font-weight: 700; font-size: 13px; color: var(--muted); }
+    .lang-tabs { display: inline-flex; gap: 4px; }
+    .lang-tabs button.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .welcome-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; }
+    @media (max-width: 1080px) { .welcome-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 640px) { .welcome-grid { grid-template-columns: 1fr; } }
+    .welcome-card {
+      border: 1.5px solid var(--border); border-radius: 14px; padding: 12px 14px; background: var(--panel);
+      display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
+    }
+    .welcome-card.featured { border-color: var(--accent); background: #fffbf0; }
+    .welcome-card h4 { margin: 0; font-size: 14px; }
+    .welcome-card ul { margin: 4px 0 8px 16px; padding: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+    .hdr-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .hdr-brand img { width: 36px; height: 36px; border-radius: 9px; flex-shrink: 0; }
+    .proj-name-ellipsis { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
+    .preview-backdrop-dark { background: #181c2b !important; color: #f4f6ff !important; padding: 10px; border-radius: 12px; }
+    .preview-backdrop-dark .mini-card { background: #23283d; border-color: #3a4263; color: #f4f6ff; }
+    .preview-backdrop-dark .muted { color: #b8c0dc; }
+    .pack-hero {
+      border: 2px solid var(--accent); background: linear-gradient(135deg, #fffaf0 0%, #fff4db 100%);
+      border-radius: 14px; padding: 14px 16px; margin-top: 10px;
+    }
+    .mac-guide-box {
+      border: 1.5px solid #c9d8f5; background: #f4f8ff; border-radius: 12px; padding: 10px 14px; margin-top: 10px; font-size: 12.5px;
+    }
+  </style>
+  <link rel="stylesheet" href="/static/studio.css" />
+  <script src="/static/studio.js"></script>
+</head>
+<body>
+  <header>
+    <div class="hdr-brand">
+      <img src="/favicon.svg" alt="Cursor Studio" />
+      <h1>Cursor Studio</h1>
+    </div>
+    <div class="hdr-actions">
+      <button class="btn working-only" onclick="goHome()" data-i18n="new">新建作品</button>
+      <select id="project-select" onchange="openWork(this)" style="max-width:220px;"></select>
+      <button class="btn btn-dark" id="btn-lang-toggle" onclick="CS_I18N.toggleLang()">🌐 English</button>
+      <button class="btn btn-danger hidden" id="btn-shutdown-workbench" onclick="shutdownWorkbench()" data-i18n="hdr.shutdown">⏻ 退出工作台</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <!-- Live Background Task Progress & Cooperative Cancellation Banner -->
+    <div id="job-banner" class="hidden">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <strong id="job-title">后台任务执行中...</strong>
+          <span class="pill" id="job-status-pill" style="margin-left:8px;">running</span>
+          <span class="muted" id="job-step-label" style="margin-left:8px;">准备中</span>
+        </div>
+        <div class="row">
+          <strong id="job-pct">0%</strong>
+          <button class="btn btn-danger" id="btn-job-cancel" data-i18n="cancel" onclick="cancelActiveJob()">取消任务 (Cancel)</button>
+        </div>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="job-progress-fill"></div></div>
+    </div>
+
+    <main id="start">
+      <div class="intro">
+        <h2 data-i18n="hero">把喜欢的图片变成鼠标指针</h2>
+        <p data-i18n="subtitle">本地制作 17 种指针和配套表情包，无需登录。</p>
+        <button type="button" class="dropzone" id="dz-source" onclick="document.getElementById('new-image').click()">
+          <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.6"/><path d="m3 17 5-4 3 2 5-5 5 5"/></svg>
+          <img id="dz-source-thumb" class="hidden" alt="" />
+          <strong id="dz-source-label" data-i18n="s0.dz_label"></strong>
+          <span data-i18n="s0.dz_sub"></span>
+        </button>
+              <input type="file" id="new-image" accept="image/*" class="hidden" onchange="onSourceFileSelected(this.files[0])" />
+        <div id="creation" hidden>
+          <label class="field"><span data-i18n="name">作品名</span>                <input type="text" id="new-name" data-i18n-placeholder="s0.name_ph" placeholder="项目标识，如 my_cat 或 黍" style="flex:1;" />
+</label>
+          <label class="field"><span data-i18n="method">制作方式</span>
+            <select id="method" onchange="chooseMethod()">
+              <option value="quick" data-i18n="single">单图自动制作</option>
+              <option value="manual" data-i18n="custom">自己导入素材 / 使用 AI</option>
+            </select>
+          </label>
+          <p class="muted" id="method-tip" hidden data-i18n="tip">先确认两张试做图，再导入三张拼图或 17 张独立素材。</p>
+    <details class="more" id="project-settings"><summary data-i18n="project-settings">更多设置</summary>
+                <input type="text" id="new-title" data-i18n-placeholder="s0.title_ph" placeholder="显示标题（可选）" style="flex:1;" />
+              <div class="row" style="margin-bottom:8px;">
+                <label class="muted" data-i18n="s0.style_label">指针风:</label>
+                <select id="new-style">
+                  <option value="chibi_bold" data-i18n="new-style.0">可爱粗描边 Q版风 (Chibi Bold)</option>
+                  <option value="flat_clean" data-i18n="new-style.1">极简轻扁平风 (Flat Clean)</option>
+                  <option value="tech_sharp" data-i18n="new-style.2">锐利科技/赛博风 (Tech Sharp)</option>
+                  <option value="pixel_retro" data-i18n="new-style.3">复古像素风 (Pixel Retro)</option>
+                </select>
+                <label class="muted" data-i18n="s0.motif_label">纹样:</label>
+                <select id="new-motif">
+                  <option value="star" data-i18n="new-motif.0">星芒 star</option>
+                  <option value="wheat" data-i18n="new-motif.1">稻穗 wheat</option>
+                  <option value="paw" data-i18n="new-motif.2">猫爪 paw</option>
+                  <option value="petal" data-i18n="new-motif.3">花瓣 petal</option>
+                  <option value="diamond" data-i18n="new-motif.4">菱晶 diamond</option>
+                  <option value="dot" data-i18n="new-motif.5">圆点 dot</option>
+                </select>
+              </div>
+              <div class="row" style="margin-bottom:8px;">
+                <label id="manual-only" class="muted"><input type="checkbox" id="new-transparent" checked /> <span data-i18n="s0.transparent_label">独立表情包 GIF 透明背景</span></label>
+                <label class="muted"><input type="checkbox" id="new-overwrite" /> <span data-i18n="s0.overwrite_label">允许覆盖同名项目</span></label>
+              </div>
+              <textarea id="new-notes" rows="2" style="width:100%;margin-bottom:8px;" data-i18n-placeholder="s0.notes_ph" placeholder="角色特征/风格补充（可选）"></textarea>
+    </details>
+                <button class="btn btn-primary" id="btn-init-project" onclick="initProject()" data-i18n="s0.btn_init">创建项目并生成创作任务卡</button>
+                <button class="btn btn-primary" id="btn-quick-form" onclick="quickFromForm()" data-i18n="s0.btn_quick">开始单图离线制作（逐步确认）</button>
+        </div>
+      </div>
+      <aside id="examples">
+        <div class="canvas">
+          <img id="character" src="/static/demo_mascot.gif" alt="" />
+        </div>
+        <div class="demo-controls">
+            <select aria-label="Demo" id="demo-mascot-sel" onchange="showMascot()" style="width:100%;margin-bottom:6px;font-size:12px;">
+              <option value="demo_mascot" data-i18n="welcome.mascot.fox">晴空小狐 (Sunny Fox)</option>
+              <option value="demo_robo" data-i18n="welcome.mascot.robo">星尘小机 (PixelBot)</option>
+              <option value="demo_sprite" data-i18n="welcome.mascot.sprite">青岚小灵 (Misty Leaf)</option>
+            </select>
+      <button class="btn btn-primary" id="btn-demo" onclick="runDemoAsync()" data-i18n="hdr.try_demo">开始离线示例 (Demo)</button>
+        </div>
+      </aside>
+    </main>
+    <main id="workspace" class="working-only">
+      <div class="row work-title">
+        <strong id="cur-proj-name"></strong>
+        <span id="cur-stage-pill" hidden></span>
+          <button class="btn btn-sm hidden" id="quick-resume" onclick="advanceQuick()">继续离线制作</button>
+      </div>
+      <nav class="stepper">
+        <button class="step-tab" id="tab-0" onclick="showTab(0)"><b>1</b><span data-i18n="nav.0">设计</span><span hidden id="tab-badge-0"></span></button>
+        <button class="step-tab" id="tab-1" onclick="showTab(1)"><b>2</b><span data-i18n="nav.1">试做</span><span hidden id="tab-badge-1"></span></button>
+        <button class="step-tab" id="tab-2" onclick="showTab(2)"><b>3</b><span data-i18n="nav.2">静态</span><span hidden id="tab-badge-2"></span></button>
+        <button class="step-tab" id="tab-3" onclick="showTab(3)"><b>4</b><span data-i18n="nav.3">动画</span><span hidden id="tab-badge-3"></span></button>
+        <button class="step-tab" id="tab-4" onclick="showTab(4)"><b>5</b><span data-i18n="nav.4">下载</span><span hidden id="tab-badge-4"></span></button>
+      </nav>
+    <section class="card" id="panel-0">
+      <h2 data-i18n="s0.title">第 1 步 — 上传参考图、配置色板与获取双语提示词</h2>
+          <div id="plan-editor" class="muted">请先新建或选择一个项目。</div>
+          <div class="row" style="margin-top:12px;">
+            <button class="btn" id="btn-save-plan" onclick="savePlanEdits()" data-i18n="s0.btn_save_plan">保存方案修改</button>
+            <button class="btn hidden" id="review-plan" onclick="rollbackTo('init')" data-i18n="s0.btn_review_plan">方案确认已失效，返回方案审核</button>
+            <button class="btn btn-primary" id="btn-gate1" onclick="approveGate('planned', 1)" data-i18n="s0.btn_gate1">确认设计方案（进入第 2 步）</button>
+          </div>
+      <details class="adv-drawer hidden" id="plan-states-drawer">
+        <summary id="plan-states-summary" data-i18n="s0.states_summary">📋 查看当前 17 态动作与动效规划表（导入外部 AI 分析 JSON 后自动更新）</summary>
+        <div id="plan-states-table-wrap" style="max-height:280px;overflow:auto;"></div>
+      </details>
+    <details class="more" id="analysis"><summary data-i18n="analysis">用 AI 分析角色</summary>
+      <div class="tool-box" id="analysis-card-box">
+        <div class="row" style="justify-content:space-between;">
+          <strong data-i18n="s0.analysis_heading">🧠 可选：角色视觉分析任务卡（把参考图 + 提示词发给任意多模态 AI，再把 JSON 贴回来）</strong>
+          <div class="row">
+            <div class="lang-tabs">
+              <button class="btn btn-sm active" id="lang-analysis-zh" onclick="setCardLang('analysis','zh')">中文</button>
+              <button class="btn btn-sm" id="lang-analysis-en" onclick="setCardLang('analysis','en')">English</button>
+            </div>
+            <button class="btn btn-sm btn-primary" id="btn-copy-analysis-zh" onclick="copyCard('analysis','zh')" data-i18n="copy.zh">📋 复制中文提示词</button>
+            <button class="btn btn-sm" id="btn-copy-analysis-en" onclick="copyCard('analysis','en')" data-i18n="copy.en">📋 Copy English</button>
+            <a class="btn btn-sm" id="dl-ref-0" href="#" download data-i18n="dl.ref">⬇️ 下载参考图</a>
+            <a class="btn btn-sm btn-dark" id="dl-pack-0" href="#" download data-i18n="dl.pack">📦 导出完整任务包 ZIP</a>
+          </div>
+        </div>
+        <pre class="prompt-box" id="card-analysis-pre">创建或选择项目后自动生成中英文角色视觉分析提示词...</pre>
+
+        <div style="margin-top:10px;">
+          <label class="muted"><strong data-i18n="s0.analysis_json_label">粘贴外部 AI 返回的视觉分析 JSON（支持自动剥离 ```json 代码块并严格校验字段）：</strong></label>
+          <textarea id="analysis-json-input" rows="4" style="width:100%;margin-top:6px;font-family:monospace;font-size:12px;" placeholder='例如：{"character_summary":"...","recommended_pointer_style":"chibi_bold","recommended_motif":"star","palette":{"outline":"#1D2038","chroma_bg":"#00FF00"}}'></textarea>
+          <div class="row" style="margin-top:8px;">
+            <button class="btn btn-primary" id="btn-import-analysis" onclick="importAnalysisJson()" data-i18n="s0.btn_import_analysis">✅ 校验并导入外部 AI 分析 JSON</button>
+            <span class="muted" id="analysis-feedback"></span>
+          </div>
+        </div>
+      </div>
+      <a class="btn btn-dark hidden" id="btn-hdr-taskpack" href="#" download data-i18n="hdr.task_pack">📦 下载完整任务包 ZIP</a>
+    </details>
+    </section>
+
+    <!-- STAGE 1 -->
+    <section class="card hidden" id="panel-1">
+      <h2 data-i18n="s1.title">第 2 步 — 试做 2 个代表造型（2×1 风格试水 · 适配任意生图 AI）</h2>
+      <div class="prereq-banner hidden" id="stage1-prereq"><span data-i18n="s1.prereq">⚠️ 请先在第 1 步确认设计方案，再导入 2×1 风格试水图。</span><button class="btn btn-sm" style="margin-left:8px;" onclick="showTab(0)">Stage 0</button></div>
+    <details class="more" id="pilot-tools"><summary data-i18n="pilot-tools">导入或重做试做图</summary>
+      <p class="muted" data-i18n="s1.desc">复制中文或英文试水提示词 + 下载参考图发给您常用的任意 AI（ChatGPT / Gemini / 即梦 / Midjourney / ComfyUI / 手绘），将产出的 2×1 图拖入或 Ctrl+V 粘贴到下方即可本地抠图、质检并生成实寸预览。</p>
+
+      <div class="tool-box">
+        <div class="row" style="justify-content:space-between;">
+          <strong data-i18n="s1.card_heading">🎨 试水图任务卡（2:1 横版，左 #01 普通选择 / 右 #04 忙碌）</strong>
+          <div class="row">
+            <div class="lang-tabs">
+              <button class="btn btn-sm active" id="lang-pilot-zh" onclick="setCardLang('pilot','zh')">中文</button>
+              <button class="btn btn-sm" id="lang-pilot-en" onclick="setCardLang('pilot','en')">English</button>
+            </div>
+            <button class="btn btn-sm btn-primary" id="btn-copy-pilot-zh" onclick="copyCard('pilot','zh')" data-i18n="copy.zh">📋 复制中文提示词</button>
+            <button class="btn btn-sm" id="btn-copy-pilot-en" onclick="copyCard('pilot','en')" data-i18n="copy.en">📋 Copy English</button>
+            <a class="btn btn-sm" id="dl-ref-1" href="#" download data-i18n="dl.ref">⬇️ 下载参考图</a>
+            <button class="btn btn-sm" onclick="runPilot()" data-i18n="s1.btn_export_prompt">导出/刷新试水任务文件</button>
+          </div>
+        </div>
+        <pre class="prompt-box" id="card-pilot-pre">创建或选择项目后自动生成中英文试水提示词...</pre>
+      </div>
+
+      <div class="dropzone" id="dz-pilot" onclick="document.getElementById('pilot-upload').click()">
+        <strong data-i18n="s1.dz_title">⬆️ 拖拽 2×1 试水图到此处、点击选择文件，或按 Ctrl+V 直接粘贴剪贴板图片</strong>
+        <span class="muted" data-i18n="s1.dz_sub">导入时自动执行格式校验、本地抠图与生图质量检查</span>
+      </div>
+      <input type="file" id="pilot-upload" accept="image/*" class="hidden" onchange="uploadPilotFile(this.files[0])" />
+
+        <button class="btn hidden" id="btn-rb-planned" onclick="rollbackTo('planned')" data-i18n="s1.btn_rb_planned">回退到设计方案阶段</button>
+    </details>
+      <div id="pilot-qa-box"></div>
+      <div id="pilot-preview-area"></div>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn btn-primary" id="btn-gate2" onclick="approveGate('pilot_approved', 2)" data-i18n="s1.btn_gate2">确认试做效果，锁定画风（进入第 3 步）</button>
+        <span class="muted" id="gate2-hint"></span>
+      </div>
+      <div class="bottom-gate-bar hidden" id="pilot-bottom-gate">
+        <span data-i18n="s1.bottom_hint">👆 检查完 48/64px 浅深桌面实寸与抠图无绿边后，可直接在此确认进入下一阶段：</span>
+        <button class="btn btn-primary" onclick="approveGate('pilot_approved', 2)" data-i18n="s1.bottom_cta">✅ 试做效果满意，确认进入第 3 步</button>
+      </div>
+    </section>
+
+    <!-- STAGE 2 -->
+    <section class="card hidden" id="panel-2">
+      <h2 data-i18n="s2.title">第 3 步 — 生成与检查 17 态静态素材（三批六宫格 / 直接导入 17 张 / 单态返修）</h2>
+      <div class="prereq-banner hidden" id="stage2-prereq"><span data-i18n="s2.prereq">⚠️ 请先在第 2 步导入试水图并确认试做效果，再进入 17 态静态制作。</span><button class="btn btn-sm" style="margin-left:8px;" onclick="showTab(1)">Stage 1</button></div>
+    <details class="more" id="static-tools"><summary data-i18n="static-tools">导入拼图或 17 张素材</summary>
+      <!-- Bilingual 3x2 Batch Task Cards -->
+      <div class="tool-box" style="margin-top:0;">
+        <div class="row" style="justify-content:space-between;">
+          <div class="row">
+            <strong data-i18n="s2.card_heading">🧩 三批 3×2 六宫格任务卡：</strong>
+            <select id="sheet-key-sel" onchange="renderSelectedSheetCard()">
+              <option value="sheet1">01–06</option>
+              <option value="sheet2">07–12</option>
+              <option value="sheet3">13–17 + 01</option>
+            </select>
+          </div>
+          <div class="row">
+            <div class="lang-tabs">
+              <button class="btn btn-sm active" id="lang-sheet-zh" onclick="setCardLang('sheet','zh')">中文</button>
+              <button class="btn btn-sm" id="lang-sheet-en" onclick="setCardLang('sheet','en')">English</button>
+            </div>
+            <button class="btn btn-sm btn-primary" id="btn-copy-sheet-zh" onclick="copyCard('sheet','zh')" data-i18n="copy.zh">📋 复制当前批次中文</button>
+            <button class="btn btn-sm" id="btn-copy-sheet-en" onclick="copyCard('sheet','en')" data-i18n="copy.en">📋 Copy English</button>
+            <a class="btn btn-sm" id="dl-ref-2" href="#" download data-i18n="dl.ref">⬇️ 参考图</a>
+            <a class="btn btn-sm" id="dl-anc-2" href="#" download data-i18n="dl.anchor">⬇️ 锚点图</a>
+            <a class="btn btn-sm btn-dark" id="dl-pack-2" href="#" download data-i18n="dl.pack">📦 导出任务包 ZIP</a>
+          </div>
+        </div>
+        <pre class="prompt-box" id="card-sheet-pre">选择项目后查看当前批次中英文六宫格提示词...</pre>
+      </div>
+
+      <div class="grid2" style="margin-top:10px;">
+        <div>
+          <div class="dropzone" id="dz-sheet" onclick="document.getElementById('sheet-upload').click()">
+            <strong id="dz-sheet-label">⬆️ 导入 sheet1（形态 01–06）六宫格图（拖拽 / 点击 / Ctrl+V 粘贴）</strong>
+            <span class="muted" data-i18n="s0.dz_sub"></span>
+          </div>
+          <input type="file" id="sheet-upload" accept="image/*" class="hidden" onchange="uploadStaticSheetFile(this.files[0])" />
+        </div>
+        <div>
+          <div class="dropzone" id="dz-batch17" onclick="document.getElementById('batch17-upload').click()">
+            <strong data-i18n="s2.batch17_title">📂 已有 17 态表情素材？直接多选或拖入 17 张图片一键导入</strong>
+            <span class="muted" data-i18n="s2.batch17_sub">支持按 01_Normal.png / Normal.png 命名匹配或按文件名顺序映射，全部校验</span>
+          </div>
+          <input type="file" id="batch17-upload" accept="image/*" multiple class="hidden" onchange="uploadBatch17Files(this.files)" />
+        </div>
+      </div>
+    </details>
+      <div id="static-qa-box"></div>
+      <div id="static-preview-area"></div>
+      <div class="row" style="margin:10px 0;">
+        <button class="btn btn-primary" id="btn-build-static" onclick="buildStaticAsync(false)" data-i18n="s2.btn_build">增量构建静态 17 态</button>
+        <button class="btn btn-primary" id="btn-gate3" onclick="approveGate('static_approved', 3)" data-i18n="s2.btn_gate3">确认静态效果（进入第 4 步扩展动画）</button>
+        <button class="btn" id="btn-gate3-static-only" onclick="approveGate('static_approved', 4, 'static')" data-i18n="s2.btn_gate3_static">仅需要静态版（直达第 5 步打包）</button>
+        <span class="muted" id="gate3-hint"></span>
+      </div>
+
+      <div id="static-qa-box"></div>
+      <div id="static-preview-area"></div>
+      <div class="bottom-gate-bar hidden" id="static-bottom-gate">
+        <span data-i18n="static-hint">检查小尺寸下的清晰度</span>
+        <div class="row">
+          <button class="btn btn-primary" onclick="approveGate('static_approved', 3)" data-i18n="s2.btn_gate3">✅ 确认静态全套（通过 Gate 3 → 扩展动效）</button>
+          <button class="btn" onclick="approveGate('static_approved', 4, 'static')" data-i18n="s2.btn_gate3_static">仅静态版 → 打包</button>
+        </div>
+      </div>
+    <details class="more" id="adjust"><summary data-i18n="adjust">调整单个指针</summary>
+        <button class="btn" id="btn-build-static-force" onclick="buildStaticAsync(true)" data-i18n="s2.btn_build_force">强制全量重渲</button>
+        <button class="btn hidden" id="btn-rb-pilot" onclick="rollbackTo('pilot_approved')" data-i18n="s2.btn_rb_pilot">回退到试做确认阶段</button>
+        <button class="btn btn-sm" onclick="togglePreviewBackdrop('static-cards')" data-i18n="s2.bg_toggle">🌓 切换预览浅/深底色</button>
+      <!-- Targeted Single-State Rework & Local QA Drawer (positioned right above the 17-state cards so it opens in-view!) -->
+      <div class="tool-box hidden" id="rework-drawer" style="margin-top:8px;margin-bottom:12px;">
+        <div class="row" style="justify-content:space-between;">
+          <strong id="rework-drawer-title">🔧 单态质检与定向返修任务卡</strong>
+          <div class="row">
+            <div class="lang-tabs">
+              <button class="btn btn-sm active" id="lang-rework-zh" onclick="setCardLang('rework','zh')">中文</button>
+              <button class="btn btn-sm" id="lang-rework-en" onclick="setCardLang('rework','en')">English</button>
+            </div>
+            <button class="btn btn-sm btn-primary" id="btn-copy-rework-zh" onclick="copyCard('rework','zh')">📋 复制定向返修中文</button>
+            <button class="btn btn-sm" id="btn-copy-rework-en" onclick="copyCard('rework','en')">📋 Copy Rework EN</button>
+            <button class="btn btn-sm" onclick="document.getElementById('rework-drawer').classList.add('hidden')">收起</button>
+          </div>
+        </div>
+        <div id="rework-qa-detail"></div>
+        <div class="row" style="margin-top:8px;align-items:flex-end;">
+          <textarea id="rework-user-feedback" rows="2" placeholder="补充您的修改意见（如：眼睛再大一点、把漂浮雪花换成怀抱雪莲晶球）" style="flex:1;min-width:260px;"></textarea>
+          <div class="row">
+            <button class="btn btn-sm" onclick="refreshReworkCard(true)">刷新定向返修提示词</button>
+            <button class="btn btn-sm btn-primary" onclick="triggerRework(REWORK_CARD_STATE)">⬆️ 上传替换该态图片</button>
+          </div>
+        </div>
+        <pre class="prompt-box" id="card-rework-pre"></pre>
+      </div>
+
+      <div class="grid17" id="static-cards"></div>
+    </details>
+    </section>
+
+    <!-- STAGE 3 -->
+    <section class="card hidden" id="panel-3">
+      <h2 data-i18n="s3.title">第 4 步 — 24 帧二维程序化角色动画（Live2D-style）、眼部标注与可选增强 B 帧</h2>
+      <div class="prereq-banner hidden" id="stage3-prereq">⚠️ <span data-i18n="s3.prereq">请先在第 3 步构建并确认静态 17 态效果，再生成 24 帧角色动画。</span><button class="btn btn-sm" style="margin-left:8px;" onclick="showTab(2)">Stage 2</button></div>
+      <div id="anim-preview-area"></div>
+      <div class="row" style="margin-bottom:10px;">
+        <button class="btn btn-primary" id="btn-animate-inc" onclick="buildAnimatedAsync(false)" data-i18n="s3.btn_animate">增量生成 24 帧动画（后台进度+可取消）</button>
+        <button class="btn btn-primary" id="btn-gate4" onclick="approveGate('animated_approved', 4)" data-i18n="s3.btn_gate4">确认动画效果（进入第 5 步打包下载）</button>
+        <a id="open-preview-html" class="btn hidden" target="_blank" data-i18n="s3.open_preview">打开独立交互测试页 (preview.html)</a>
+        <span class="muted" id="gate4-hint"></span>
+      </div>
+    <details class="more" id="motion"><summary data-i18n="motion">调整动画与眨眼</summary>
+        <button class="btn" id="btn-animate-force" onclick="buildAnimatedAsync(true)" data-i18n="s3.btn_animate_force">强制全量重渲动画</button>
+        <button class="btn hidden" id="btn-rb-static" onclick="rollbackTo('static_approved')" data-i18n="s3.btn_rb_static">回退到静态确认阶段</button>
+        <button class="btn btn-sm" onclick="togglePreviewBackdrop('anim-cards')" data-i18n="s2.bg_toggle">🌓 切换预览浅/深底色</button>
+      <div class="grid2">
+        <!-- Eye Coordinate Annotator + 17-State Blink Readiness Summary -->
+        <div class="tool-box" id="eye-annotator-card" style="margin-top:0;">
+          <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+            <strong data-i18n="s3.eye_heading">👁️ 眼部坐标标注器 & 眨眼就绪总览</strong>
+            <span class="pill" id="eye-summary-pill">...</span>
+          </div>
+          <div id="eye-summary-chips" class="eye-summary-grid" style="margin-bottom:10px;"></div>
+          <div class="row" style="align-items:flex-start;">
+            <canvas id="eye-canvas" class="canvas-stage" width="256" height="256"></canvas>
+            <div style="flex:1;min-width:190px;">
+              <div class="row" style="margin-bottom:8px;">
+                <select id="eye-state-sel" onchange="loadEyeAnnotator()" style="width:100%;"></select>
+              </div>
+              <div class="row" style="margin-bottom:8px;">
+                <select id="eye-which-sel">
+                  <option value="0">L (Left Eye)</option>
+                  <option value="1">R (Right Eye)</option>
+                </select>
+                <label class="muted">R=<strong id="eye-r-val">10</strong>px</label>
+                <input type="range" id="eye-radius" min="4" max="28" value="10" style="width:90px;" oninput="document.getElementById('eye-r-val').textContent=this.value;redrawEyeCanvas();" />
+              </div>
+              <div class="muted" id="eye-coords-readout" style="margin-bottom:8px;font-size:12px;">-</div>
+              <div class="row">
+                <button class="btn btn-sm btn-primary" id="btn-save-eyes" onclick="saveEyeOverride()" data-i18n="s3.eye_save">保存并增量重渲</button>
+                <button class="btn btn-sm" onclick="clearEyeOverride()" data-i18n="s3.eye_clear">清除覆盖</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Req 6 & 7: Stage 3 Enhanced Action B-Frame Card & Uploader -->
+        <div class="tool-box" id="bframe-panel" style="margin-top:0;">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+            <strong data-i18n="s3.bframe_heading">🎬 动作增强 B 帧任务卡与导入（可选）</strong>
+            <span class="pill" id="bframe-count-pill">B-frames: 0</span>
+          </div>
+          <div class="row" style="margin-bottom:6px;">
+            <label class="muted">State:</label>
+            <select id="bframe-state-sel" onchange="loadTaskCards()"></select>
+            <a class="btn btn-sm hidden" id="dl-frame-a" download>Frame A</a>
+            <button class="btn btn-sm btn-primary" id="btn-copy-bframe-zh" onclick="copyCard('bframe','zh')" data-i18n="copy.zh">📋 复制中文</button>
+            <button class="btn btn-sm" id="btn-copy-bframe-en" onclick="copyCard('bframe','en')" data-i18n="copy.en">📋 Copy EN</button>
+          </div>
+          <pre class="prompt-box" id="card-bframe-pre" style="max-height:110px;">...</pre>
+          <div class="dropzone" id="dz-bframe" onclick="document.getElementById('bframe-upload').click()">
+            <strong data-i18n="s3.bframe_dz_title">⬆️ 拖拽 / 点击 / Ctrl+V 导入该形态的 B 帧图片</strong>
+            <span class="muted" data-i18n="s3.bframe_dz_sub">导入后点击「增量生成 24 帧动画」自动在中段帧自然切换</span>
+          </div>
+          <input type="file" id="bframe-upload" accept="image/*" class="hidden" onchange="uploadBFrameFile(this.files[0])" />
+          <div id="bframe-qa-box"></div>
+        </div>
+      </div>
+      <div class="grid17" id="anim-cards"></div>
+    </details>
+    </section>
+
+    <!-- STAGE 4 -->
+    <section class="card hidden" id="panel-4">
+      <h2 data-i18n="s4.title">第 5 步 — 热点实测、大小比例选择、双平台打包与一键主题包下载</h2>
+      <div class="prereq-banner hidden" id="stage4-prereq" data-i18n="s4.prereq">⚠️ 请先在第 3 步确认静态效果，或在第 4 步确认动画效果，再执行双平台打包。</div>
+      <div class="row" style="margin-bottom:10px;">
+        <label><input type="checkbox" id="cb-win" checked /> Windows</label>
+        <label><input type="checkbox" id="cb-mac" checked /> macOS</label>
+        <select id="pkg-mode">
+          <option value="animated" data-i18n="pkg.anim">动态版</option>
+          <option value="static" data-i18n="pkg.static">静态版</option>
+        </select>
+        <button class="btn btn-primary" id="btn-package-inc" onclick="runPackageAsync(false)" data-i18n="s4.btn_package">增量打包所选档位（命中缓存自动跳过）</button>
+      </div>
+    <details class="more" id="sizes"><summary data-i18n="sizes">更改尺寸与指针版本</summary>
+      <div class="row" style="margin-bottom:10px;">
+        <label><strong title="角色与鼠标的大小比例" data-i18n="preset.pack">打包档位:</strong></label>
+        <label><input type="checkbox" class="cb-preset" value="A" /> <span data-i18n="size.A">A (迷你)</span></label>
+        <label><input type="checkbox" class="cb-preset" value="B" /> <span data-i18n="size.B">B (小)</span></label>
+        <label><input type="checkbox" class="cb-preset" value="C" checked /> <span data-i18n="size.C">C (推荐)</span></label>
+        <label><input type="checkbox" class="cb-preset" value="D" /> <span data-i18n="size.D">D (加大)</span></label>
+        <label><input type="checkbox" class="cb-preset" value="E" /> <span data-i18n="size.E">E (特大)</span></label>
+        <label title="额外生成一套仅含主指针、不带角色立绘的精简光标包，适合需要极简视野时切换"><input type="checkbox" id="cb-ptronly" /> <span data-i18n="s4.ptr_only">附带纯指针版 (仅指针无角色)</span></label>
+      </div>
+    </details>
+      <div class="tool-box hidden" id="exports-box"></div>
+    <details class="more" id="hotspots"><summary data-i18n="hotspots">测试点击位置</summary>
+      <div class="tool-box" id="hotspot-preview-card" style="margin-top:0;margin-bottom:14px;">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+          <strong data-i18n="s4.hs_heading">🎯 热点十字线精准预览（实查角色与鼠标的大小比例及点击落点）</strong>
+          <div class="row">
+            <span class="muted" id="hs-coords-readout">选择形态与档位查看 256px / 64px 热点</span>
+            <button class="btn btn-sm" onclick="togglePreviewBackdrop('hs-hover-pad')" data-i18n="s2.bg_toggle">🌓 切换预览浅/深底色</button>
+          </div>
+        </div>
+        <div class="row" style="align-items:flex-start;">
+          <canvas id="hs-canvas" class="canvas-stage" width="256" height="256"></canvas>
+          <div style="flex:1;min-width:240px;">
+            <div class="row" style="margin-bottom:10px;">
+              <label class="muted" data-i18n="preset.state">形态:</label>
+              <select id="hs-state-sel" onchange="loadHotspotPreview()"></select>
+              <label class="muted" data-i18n="preset.preview">预览档位:</label>
+              <select id="hs-preset-sel" onchange="loadHotspotPreview()">
+                <option value="A">A · 31%</option>
+                <option value="B">B · 39%</option>
+                <option value="C" selected>C · 47%</option>
+                <option value="D">D · 55%</option>
+                <option value="E">E · 63%</option>
+              </select>
+            </div>
+            <div class="hover-pad" id="hs-hover-pad" data-i18n-html="s4.hs_hover">
+              移入此处实测浏览器<br/>CSS 64px 光标热点手感
+            </div>
+            <p class="muted" style="margin-top:8px;" data-i18n="s4.hs_tip">红十字中心 = 鼠标实际点击像素；蓝色虚线框 = 指针占区（256px 画布）。</p>
+          </div>
+        </div>
+      </div>
+    </details>
+    <details class="more" id="checks"><summary data-i18n="checks">校验与重新打包</summary>
+        <button class="btn" onclick="runPackageAsync(true)" data-i18n="s4.btn_package_force">强制全量重打包</button>
+        <button class="btn" id="btn-verify" onclick="runVerify()" data-i18n="s4.btn_verify">执行三层全帧校验（生成 / 结构 / 实机）</button>
+      <div class="verify-grid" id="verify-grid"></div>
+    </details>
+    <details class="more" id="system"><summary data-i18n="system">更改 Windows 系统指针</summary>
+        <button class="btn btn-dark" onclick="applyToWindows()" data-i18n="s4.btn_apply">应用到本机 Windows（需确认）</button>
+        <button class="btn btn-danger" onclick="restoreWindows()" data-i18n="s4.btn_restore">还原原系统鼠标（需确认）</button>
+      <div class="warn-box">
+        <strong data-i18n="s4.soft_title">[可选实验性功能 · 默认关闭] SoftCursor 软件光标防泛白（Windows HDR / MPO 专用）</strong>
+        <p class="muted" style="margin:6px 0 10px;" data-i18n="s4.soft_desc">
+          常规使用请保持关闭。仅当 Windows 开启 HDR 导致彩色指针泛白时，可手动启用（底层设置 SPI_SETMOUSETRAILS=-1 并自动备份原值）。
+        </p>
+        <div class="row">
+          <span class="pill" id="softcursor-pill">...</span>
+          <button class="btn" onclick="toggleSoftCursor('enable')" data-i18n="s4.soft_enable">启用软件光标防泛白（需确认）</button>
+          <button class="btn" onclick="toggleSoftCursor('restore')" data-i18n="s4.soft_restore">恢复原光标设置（需确认）</button>
+        </div>
+      </div>
+    </details>
+    </section>
+    </main>
+      <details class="adv-drawer" id="advanced-providers-drawer">
+        <summary data-i18n="bar.adv_summary">⚙️ 用户有什么 AI，就使用什么 AI · 可选外部 API / 本地生图适配器（默认关闭，普通用户无需配置）</summary>
+        <div style="margin-top:10px;">
+          <p class="muted" style="margin:0 0 8px;" data-i18n="bar.adv_note">
+            默认主流程（<code>manual</code>）完全在本地离线处理图像，<strong>不会自动上传您的图片、调用外部 AI 或产生任何 API 费用</strong>。仅当您希望直连外部 API 或本地 ComfyUI 节点时才需展开配置。
+          </p>
+          <div class="row" style="margin-bottom:8px;">
+            <label class="muted" data-i18n="bar.adv_provider_label">新建项目默认生图后端:</label>
+            <select id="new-provider">
+              <option value="manual" selected data-i18n="new-provider.0">manual — 人工辅助创作（默认推荐 · 零 API Key）</option>
+              <option value="gemini" data-i18n="new-provider.1">gemini — Google Gemini API（高级 · 付费需确认）</option>
+              <option value="openai_compat" data-i18n="new-provider.2">openai_compat — OpenAI 兼容接口（高级 · 付费需确认）</option>
+              <option value="comfyui" data-i18n="new-provider.3">comfyui — ComfyUI 节点（高级 · 本机或远程需确认）</option>
+            </select>
+            <button class="btn btn-sm" onclick="switchCurrentProvider()" data-i18n="bar.adv_switch_btn">切换当前项目后端</button>
+          </div>
+          <div class="row" id="provider-pills"></div>
+        </div>
+      </details>
+  </div>
+
+  <!-- Hidden file input for single-state rework -->
+  <input type="file" id="rework-file" accept="image/*" class="hidden" onchange="submitSingleRework()" />
+  <div id="toast" onclick="this.style.display='none'" title="点击关闭提示"></div>
+
+  <script>
+    let META = null;
+    let SESSION_TOKEN = "";
+    let CURRENT = null;
+    let STATUS = null;
+    let CARDS = null;
+    let ACTIVE_TAB = 0;
+    let SOURCE_FILE_OBJ = null;
+    let SOURCE_PREVIEW_URL = null;
+    let REWORK_STATE = null;
+    let REWORK_CARD_STATE = "Normal";
+    let REJECTED_CARD = null;
+    let ACTIVE_JOB_ID = null;
+    let HS_REQ_ID = 0;
+    let EYE_SUMMARY = null;
+    const IN_FLIGHT = new Set();
+
+    function togglePreviewBackdrop(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("preview-backdrop-dark");
+    }
+
+    const CARD_LANG = { analysis: "zh", pilot: "zh", sheet: "zh", rework: "zh", bframe: "zh" };
+    let EYE_IMG = null, EYE_AUTO = [], EYE_OVERRIDE = [];
+
+    const MOTION_CN = {
+      idle_breathe: "自然呼吸", curious_tilt: "歪头好奇", work_bob: "轻晃忙碌", busy_wiggle: "急促晃动",
+      peer_lean: "探头细看", calm_read: "安静阅读", write_stroke: "提笔书写", no_shake: "摇头摆手",
+      vertical_stretch: "上下伸展", wind_wave: "随风轻摆", diag_shiver: "轻微颤动", serene_rest: "宁静休憩",
+      carry_waddle: "小步搬运", cheer_bounce: "开心跳跃", warm_sway: "温柔摇曳", pin_hop: "轻跳定位", eat_scoop: "灵动互动",
+    };
+    const PARTICLE_CN = {
+      none: "无粒子", sparkle: "星光闪烁", steam: "热气升腾", droplet: "水滴/汗滴",
+      fall_item: "飘落饰物", wind_ribbon: "清风飘带", lens_glint: "镜片高光", cross_pop: "警示叉号", beacon_ring: "定位光环",
+    };
+    const SHEET_LABELS = {
+      sheet1: "01–06",
+      sheet2: "07–12",
+      sheet3: "13–17 + 01",
+    };
+
+    function toast(msg, isErr=false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.background = isErr ? "#a82424" : "#1d2038";
+      el.style.display = "block";
+      clearTimeout(window._tt);
+      window._tt = setTimeout(() => el.style.display = "none", 4600);
+    }
+
+    function escapeHtml(val) {
+      return String(val ?? "").replace(/[&<>"']/g, ch => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+      }[ch]));
+    }
+
+    async function api(url, method="GET", body=null) {
+      if (method !== "GET" && !SESSION_TOKEN) {
+        try {
+          const m = await fetch("/api/meta");
+          if (m.ok) {
+            const mj = await m.json();
+            if (mj && mj.session_token) SESSION_TOKEN = mj.session_token;
+          }
+        } catch (_) {}
+      }
+      const opt = { method, headers: {} };
+      if (method !== "GET" && SESSION_TOKEN) {
+        opt.headers["X-Cursor-Studio-Token"] = SESSION_TOKEN;
+      }
+      if (body !== null) {
+        opt.headers["Content-Type"] = "application/json";
+        opt.body = JSON.stringify(body);
+      }
+      const r = await fetch(url, opt);
+      const j = await r.json();
+      if (!r.ok) {
+        const err = new Error(j.error || `HTTP ${r.status}`);
+        err.status = r.status;
+        err.payload = j;
+        throw err;
+      }
+      return j;
+    }
+
+    async function shutdownWorkbench() {
+      if (!confirm(CS_I18N.t("hdr.shutdown_confirm"))) return;
+      try {
+        await api("/api/system/shutdown", "POST", {});
+        toast(CS_I18N.t("hdr.shutdown_done"));
+        const btn = document.getElementById("btn-shutdown-workbench");
+        if (btn) btn.disabled = true;
+      } catch (e) { toast(e.message, true); }
+    }
+
+    function fileToB64(file) {
+      return new Promise((res, rej) => {
+        const fr = new FileReader();
+        fr.onload = () => res(fr.result);
+        fr.onerror = rej;
+        fr.readAsDataURL(file);
+      });
+    }
+
+    async function copyTextSafe(text, label) {
+      if (!text) return toast("暂无可复制的提示词，请先创建或选择项目", true);
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+        }
+        toast(`已复制「${label}」到剪贴板！可直接粘贴发给任意 AI。`);
+      } catch (e) {
+        toast(`复制失败，请手动选中文本框复制：${e.message}`, true);
+      }
+    }
+
+    // ---------------------------------------------------------
+    // Drag-Drop & Clipboard Paste (Req 7)
+    // ---------------------------------------------------------
+    function wireDropzone(elId, onFiles) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.addEventListener("dragover", e => { e.preventDefault(); el.classList.add("dragover"); });
+      el.addEventListener("dragleave", () => el.classList.remove("dragover"));
+      el.addEventListener("drop", e => {
+        e.preventDefault();
+        el.classList.remove("dragover");
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+          onFiles(e.dataTransfer.files);
+        }
+      });
+    }
+
+    wireDropzone("dz-source", files => onSourceFileSelected(files[0]));
+    wireDropzone("dz-pilot", files => uploadPilotFile(files[0]));
+    wireDropzone("dz-sheet", files => uploadStaticSheetFile(files[0]));
+    wireDropzone("dz-batch17", files => uploadBatch17Files(files));
+    wireDropzone("dz-bframe", files => uploadBFrameFile(files[0]));
+
+    window.addEventListener("paste", (e) => {
+      const tag = (document.activeElement && document.activeElement.tagName || "").toUpperCase();
+      if (tag === "TEXTAREA" || (tag === "INPUT" && document.activeElement.type !== "file")) return;
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const it of items) {
+        if (it.type && it.type.startsWith("image/")) {
+          const file = it.getAsFile();
+          if (!file) continue;
+          e.preventDefault();
+          if (ACTIVE_TAB === 0 && !CURRENT) onSourceFileSelected(file);
+          else if (ACTIVE_TAB === 1) uploadPilotFile(file);
+          else if (ACTIVE_TAB === 2) uploadStaticSheetFile(file);
+          else if (ACTIVE_TAB === 3) uploadBFrameFile(file);
+          else toast("已读取剪贴板图片，请切换到 Stage 0/1/2/3 导入。");
+          return;
+        }
+      }
+    });
+
+    function onSourceFileSelected(file) {
+      if (!file) return;
+      SOURCE_FILE_OBJ = file;
+      prepareSource(file);
+      const thumb = document.getElementById("dz-source-thumb");
+      if (thumb) {
+        if (SOURCE_PREVIEW_URL) URL.revokeObjectURL(SOURCE_PREVIEW_URL);
+        SOURCE_PREVIEW_URL = URL.createObjectURL(file);
+        thumb.src = SOURCE_PREVIEW_URL;
+        thumb.classList.remove("hidden");
+      }
+    }
+
+    function targetTabForStage(stage, validGates, manifest) {
+      const vg = validGates || {};
+      const ga = (manifest && manifest.gate_approvals) || {};
+      if (stage === "init") return 0;
+      if (stage === "planned" || stage === "pilot_ready") return 1;
+      if (stage === "pilot_approved" || stage === "static_ready") return 2;
+      if (stage === "static_approved") return vg.static_approved ? 3 : 2;
+      if (stage === "animated_ready") return 3;
+      if (stage === "animated_approved") return vg.animated_approved ? 4 : 3;
+      if (stage === "packaged" || stage === "applied") {
+        // Cross-version upgrade or stale animated build: route straight to Stage 3 for re-render & Gate 4!
+        if (ga.animated_approved && !vg.animated_approved) return 3;
+        if (!vg.static_approved && !vg.animated_approved) return 2;
+        return 4;
+      }
+      return 0;
+    }
+
+    function updateStageUi() {
+      const m = STATUS && STATUS.manifest;
+      const vg = (STATUS && STATUS.valid_gates) || {};
+      const st = (STATUS && STATUS.stale_artifacts) || {};
+      const assets = (STATUS && STATUS.assets) || {};
+      const counts = (STATUS && STATUS.counts) || {};
+      const stages = (STATUS && STATUS.stages) || [];
+      const curIdx = m ? stages.indexOf(m.stage) : -1;
+
+      const setBadge = (i, txt) => { const el = document.getElementById(`tab-badge-${i}`); if (el) el.textContent = txt; };
+      if (!m) {
+        for (let i = 0; i < 5; i++) setBadge(i, "");
+        return;
+      }
+      setBadge(0, vg.planned ? " ✅" : "");
+      setBadge(1, vg.pilot_approved ? " ✅" : (vg.planned ? "" : " 🔒"));
+      setBadge(2, vg.static_approved ? " ✅" : (vg.pilot_approved ? "" : " 🔒"));
+      setBadge(3, vg.animated_approved ? " ✅" : (vg.static_approved ? "" : " 🔒"));
+      setBadge(4, ((m.stage === "packaged" || m.stage === "applied") && (vg.animated_approved || (vg.static_approved && !(m.gate_approvals && m.gate_approvals.animated_approved)))) ? " ✅" : ((vg.static_approved || vg.animated_approved) ? "" : " 🔒"));
+
+      // Prerequisite banners
+      document.getElementById("stage1-prereq").classList.toggle("hidden", !!vg.planned);
+      document.getElementById("stage2-prereq").classList.toggle("hidden", !!vg.pilot_approved);
+      document.getElementById("stage3-prereq").classList.toggle("hidden", !!vg.static_approved);
+      document.getElementById("stage4-prereq").classList.toggle("hidden", !!(vg.static_approved || vg.animated_approved));
+
+      // Gate & action button smart enablement (matches exact state-machine legal transitions!)
+      document.getElementById("btn-gate1").disabled = (m.stage !== "init") || !!vg.planned;
+
+      const pilotReady = !!(vg.planned && m.pilot_sheet && assets.pilot_preview_exists);
+      const canApproveG2 = pilotReady && m.stage === "pilot_ready" && !vg.pilot_approved;
+      document.getElementById("btn-gate2").disabled = !canApproveG2;
+      document.getElementById("gate2-hint").textContent = vg.pilot_approved
+        ? "✅ Gate 2 已确认"
+        : (!vg.planned ? "请先通过 Gate 1" : (!pilotReady ? "请先导入 2×1 试水图并查看预览" : (m.stage !== "pilot_ready" ? "请先重新导入试水图" : "")));
+      document.getElementById("pilot-bottom-gate").classList.toggle("hidden", !canApproveG2);
+
+      const hasAll17 = (counts.static_stickers || 0) >= 17 || ((STATUS.raw_sheets_imported || []).length >= 3);
+      document.getElementById("btn-build-static").disabled = !vg.pilot_approved || !hasAll17;
+      document.getElementById("btn-build-static-force").disabled = !vg.pilot_approved || !hasAll17;
+      const staticFresh = !!(vg.pilot_approved && assets.static_grid_exists && !st.static && (counts.static_stickers || 0) >= 17);
+      const canApproveG3 = staticFresh && m.stage === "static_ready" && !vg.static_approved;
+      document.getElementById("btn-gate3").disabled = !canApproveG3;
+      document.getElementById("btn-gate3-static-only").disabled = !canApproveG3;
+      document.getElementById("gate3-hint").textContent = vg.static_approved
+        ? "✅ Gate 3 已确认"
+        : (!vg.pilot_approved ? "请先通过 Gate 2" : (!hasAll17 ? `已导入 ${counts.static_stickers || 0}/17 态素材` : (!canApproveG3 ? "请点击「增量构建静态 17 态」生成最新预览" : "")));
+      document.getElementById("static-bottom-gate").classList.toggle("hidden", !canApproveG3);
+
+      document.getElementById("btn-animate-inc").disabled = !vg.static_approved;
+      document.getElementById("btn-animate-force").disabled = !vg.static_approved;
+      const animFresh = !!(vg.static_approved && assets.animated_gif_exists && ["unapproved","ready"].includes(STATUS.exports?.animated_stickers_status) && !st.animated && m.stage === "animated_ready");
+      const canApproveG4 = animFresh && !vg.animated_approved;
+      document.getElementById("btn-gate4").disabled = !canApproveG4;
+      document.getElementById("gate4-hint").textContent = vg.animated_approved
+        ? (CS_I18N.isZh() ? "✅ Gate 4 已确认" : "✅ Animation Approved")
+        : (!vg.static_approved
+          ? (CS_I18N.isZh() ? "请先通过 Gate 3" : "Approve Step 3 first")
+          : (!canApproveG4 ? (CS_I18N.isZh() ? "请先点击「增量生成 24 帧动效」刷新当前版本预览后再确认 Gate 4" : "Rebuild 24-frame animation before approving") : ""));
+
+      // Rollback buttons only visible when actually past the rollback target
+      document.getElementById("btn-rb-planned").classList.toggle("hidden", !(curIdx > stages.indexOf("planned")));
+      document.getElementById("btn-rb-pilot").classList.toggle("hidden", !(curIdx > stages.indexOf("pilot_approved")));
+      document.getElementById("btn-rb-static").classList.toggle("hidden", !(curIdx > stages.indexOf("static_approved")));
+
+      // Update sheet dropdown labels with checkmarks
+      const imported = new Set(STATUS.raw_sheets_imported || []);
+      const sel = document.getElementById("sheet-key-sel");
+      if (sel) {
+        Array.from(sel.options).forEach(opt => {
+          const baseLbl = SHEET_LABELS[opt.value] || opt.value;
+          opt.textContent = imported.has(opt.value) ? `✅ ${baseLbl} · 已导入` : baseLbl;
+        });
+      }
+      renderSelectedSheetCard();
+      syncStudio();
+    }
+
+    // ---------------------------------------------------------
+    // Navigation & Static-Mode Auto Sync
+    // ---------------------------------------------------------
+    function syncPackageModeFromGates() {
+      if (!STATUS || !STATUS.valid_gates) return;
+      const sel = document.getElementById("pkg-mode");
+      if (STATUS.valid_gates.static_approved && !STATUS.valid_gates.animated_approved) {
+        sel.value = "static";
+      } else if (STATUS.valid_gates.animated_approved) {
+        sel.value = "animated";
+      }
+    }
+
+    function showTab(idx) {
+      ACTIVE_TAB = idx;
+      window.scrollTo(0,0);
+      for (let i = 0; i < 5; i++) {
+        document.getElementById(`tab-${i}`).classList.toggle("active", i === idx);
+        document.getElementById(`panel-${i}`).classList.toggle("hidden", i !== idx);
+      }
+      if (idx === 2) renderSelectedSheetCard();
+      if (idx === 3 && CURRENT) { loadEyeSummary(); loadEyeAnnotator(); loadTaskCards(); }
+      if (idx === 4 && CURRENT) {
+        syncPackageModeFromGates();
+        loadHotspotPreview();
+
+      }
+    }
+
+    // ---------------------------------------------------------
+    // Bilingual Prompt Cards & Local QA Renderer
+    // ---------------------------------------------------------
+    function setCardLang(slot, lang) {
+      CARD_LANG[slot] = lang;
+      const zhBtn = document.getElementById(`lang-${slot}-zh`);
+      const enBtn = document.getElementById(`lang-${slot}-en`);
+      if (zhBtn && enBtn) {
+        zhBtn.classList.toggle("active", lang === "zh");
+        enBtn.classList.toggle("active", lang === "en");
+      }
+      renderAllCards();
+    }
+
+    function _getCardObj(slot) {
+      if (!CARDS) return null;
+      if (slot === "sheet") {
+        const sk = document.getElementById("sheet-key-sel").value || "sheet1";
+        return CARDS.sheets && CARDS.sheets[sk];
+      }
+      return CARDS[slot] || null;
+    }
+
+    function copyCard(slot, lang) {
+      const c = _getCardObj(slot);
+      if (!c) return toast(L("请先创建或选择一个项目","Select a project first"), true);
+      const txt = lang === "en" ? c.prompt_en : c.prompt_zh;
+      copyTextSafe(txt, `${c.title_zh} (${lang.toUpperCase()})`);
+    }
+
+    function renderSelectedSheetCard() {
+      const sk = document.getElementById("sheet-key-sel").value || "sheet1";
+      const lbl = SHEET_LABELS[sk] || sk;
+      document.getElementById("dz-sheet-label").textContent = L("导入六宫格 · ", "Import 3×2 sheet · ") + lbl;
+      renderAllCards();
+    }
+
+    function renderAllCards() {
+      if (!CARDS) return;
+      const setPre = (id, obj, lang) => {
+        const el = document.getElementById(id);
+        if (el && obj) el.textContent = lang === "en" ? obj.prompt_en : obj.prompt_zh;
+      };
+      setPre("card-analysis-pre", CARDS.analysis, CARD_LANG.analysis);
+      setPre("card-pilot-pre", CARDS.pilot, CARD_LANG.pilot);
+      setPre("card-sheet-pre", _getCardObj("sheet"), CARD_LANG.sheet);
+      setPre("card-rework-pre", CARDS.rework, CARD_LANG.rework);
+      setPre("card-bframe-pre", CARDS.bframe, CARD_LANG.bframe);
+    }
+
+    async function loadTaskCards() {
+      if (!CURRENT) return;
+      const bSt = document.getElementById("bframe-state-sel").value || "Busy";
+      const fb = document.getElementById("rework-user-feedback") ? document.getElementById("rework-user-feedback").value.trim() : "";
+      const url = `/api/projects/${encodeURIComponent(CURRENT)}/task-cards?rework_state=${encodeURIComponent(REWORK_CARD_STATE)}&bframe_state=${encodeURIComponent(bSt)}&feedback=${encodeURIComponent(fb)}`;
+      const project = CURRENT;
+      const cards = await api(url);
+      if (CURRENT !== project || bSt !== document.getElementById("bframe-state-sel").value) return;
+      CARDS = cards;
+      if (REJECTED_CARD) CARDS.rework = REJECTED_CARD;
+      renderAllCards();
+
+      const enc = encodeURIComponent(CURRENT);
+      const frameA = document.getElementById("dl-frame-a");
+      const framePath = CARDS.bframe.attachments[0];
+      frameA.classList.toggle("hidden", !STATUS.static_files.includes(framePath.split("/").pop()));
+      frameA.href = `/files/${enc}/${framePath}`;
+      const packUrl = `/api/projects/${enc}/task-pack.zip`;
+      const refUrl = `/api/projects/${enc}/download/reference`;
+      const ancUrl = `/api/projects/${enc}/download/anchor`;
+      ["btn-hdr-taskpack", "dl-pack-0", "dl-pack-2"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.href = packUrl; el.classList.remove("hidden"); }
+      });
+      ["dl-ref-0", "dl-ref-1", "dl-ref-2"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.href = refUrl;
+      });
+      const ancEl = document.getElementById("dl-anc-2");
+      if (ancEl) {
+        ancEl.href = ancUrl;
+        ancEl.classList.toggle("hidden", !(CARDS.references && CARDS.references.style_anchor_exists));
+      }
+    }
+
+    function renderQABox(containerId, qa) {
+      const box = document.getElementById(containerId);
+      if (!box) return;
+      if (!qa) { box.innerHTML = ""; return; }
+      const pillCls = qa.grade === "good" ? "ok" : (qa.grade === "warn" ? "warn" : "err");
+      const gradeTxt = qa.grade === "good" ? L("质检通过","Checks passed") : qa.grade === "warn" ? L("请留意","Check these details") : L("建议返修","Review recommended");
+      const issueHtml = (qa.issues && qa.issues.length)
+        ? `<ul>${qa.issues.map(it => `<li>${escapeHtml(L(it.title_zh + " · " + it.detail_zh, it.fix_hint_en || it.code))}</li>`).join("")}</ul>`
+        : "";
+      const reworkBtns = (qa.rework_prompt_zh)
+        ? `<div class="row" style="margin-top:8px;">
+            <button class="btn btn-sm btn-primary" onclick='copyTextSafe(${escapeHtml(JSON.stringify(qa.rework_prompt_zh))}, "质检定向返修中文提示词")'>📋 复制定向返修中文</button>
+            <button class="btn btn-sm" onclick='copyTextSafe(${escapeHtml(JSON.stringify(qa.rework_prompt_en))}, "QA Targeted Rework EN")'>📋 Copy QA Rework EN</button>
+           </div>`
+        : "";
+      box.innerHTML = `<div class="qa-box ${escapeHtml(qa.grade)}">
+        <div class="row" style="justify-content:space-between;">
+          <strong>${gradeTxt} · ${qa.score}/100</strong>
+          <span class="muted">${qa.metrics.width} × ${qa.metrics.height} px</span>
+        </div>
+        ${issueHtml}${reworkBtns}
+      </div>`;
+    }
+
+    // ---------------------------------------------------------
+    // Background Job Runner + Progress + Cancel
+    // ---------------------------------------------------------
+    async function runAsyncJob(payload, titleText, onDone) {
+      if (IN_FLIGHT.has("job")) return;
+      IN_FLIGHT.add("job");
+      try {
+        return await submitJob(payload, titleText, onDone);
+      } finally {
+        IN_FLIGHT.delete("job");
+      }
+    }
+
+    async function submitJob(payload, titleText, onDone) {
+      const banner = document.getElementById("job-banner");
+      const btnCancel = document.getElementById("btn-job-cancel");
+      banner.classList.remove("hidden");
+      btnCancel.disabled = false;
+      document.getElementById("job-title").textContent = titleText;
+      document.getElementById("job-status-pill").textContent = "queued";
+      document.getElementById("job-step-label").textContent = L("等待开始", "Waiting");
+      document.getElementById("job-pct").textContent = "0%";
+      document.getElementById("job-progress-fill").style.width = "0%";
+
+      let job;
+      try {
+        job = await api("/api/jobs", "POST", payload);
+      } catch (e) {
+        if (!ACTIVE_JOB_ID) banner.classList.add("hidden");
+        throw e;
+      }
+      ACTIVE_JOB_ID = job.job_id;
+
+      return new Promise((resolve, reject) => {
+        const poll = async () => {
+          try {
+            const snap = await api(`/api/jobs/${encodeURIComponent(job.job_id)}`);
+            document.getElementById("job-status-pill").textContent = snap.status;
+            document.getElementById("job-step-label").textContent = L(snap.step_label || snap.status, snap.status);
+            document.getElementById("job-pct").textContent = `${snap.progress}%`;
+            document.getElementById("job-progress-fill").style.width = `${snap.progress}%`;
+
+            if (snap.status === "completed") {
+              ACTIVE_JOB_ID = null;
+              btnCancel.disabled = true;
+              if (onDone) await onDone(snap.result);
+              if (!ACTIVE_JOB_ID) banner.classList.add("hidden");
+              resolve(snap.result);
+              return;
+            }
+            if (snap.status === "cancelled") {
+              ACTIVE_JOB_ID = null;
+              btnCancel.disabled = true;
+              toast(L("已取消", "Cancelled"));
+              if (!ACTIVE_JOB_ID) banner.classList.add("hidden");
+              resolve(null);
+              return;
+            }
+            if (snap.status === "failed") {
+              ACTIVE_JOB_ID = null;
+              btnCancel.disabled = true;
+              toast(snap.error || "后台任务执行失败", true);
+              reject(new Error(snap.error || "Job failed"));
+              return;
+            }
+            setTimeout(poll, 280);
+          } catch (err) {
+            ACTIVE_JOB_ID = null;
+            reject(err);
+          }
+        };
+        setTimeout(poll, 160);
+      });
+    }
+
+    async function cancelActiveJob() {
+      if (!ACTIVE_JOB_ID) return;
+      try {
+        await api(`/api/jobs/${encodeURIComponent(ACTIVE_JOB_ID)}/cancel`, "POST", {});
+        toast(L("正在取消…", "Cancelling…"));
+      } catch (e) { toast(e.message, true); }
+    }
+
+    // ---------------------------------------------------------
+    // Metadata & Project State Rendering
+    // ---------------------------------------------------------
+    async function loadMeta() {
+      META = await api("/api/meta");
+      if (META && META.session_token) SESSION_TOKEN = META.session_token;
+      const sdBtn = document.getElementById("btn-shutdown-workbench");
+      if (sdBtn) sdBtn.classList.toggle("hidden", !(META && META.can_shutdown));
+      renderMeta();
+    }
+
+    function renderMeta() {
+      const sel = document.getElementById("project-select");
+      sel.innerHTML = `<option value="">${escapeHtml(CS_I18N.t("hdr.select_project", { count: META.projects.length }))}</option>` +
+        META.projects.map(p => `<option value="${escapeHtml(p.project_name)}">${escapeHtml(p.display_title)}</option>`).join("");
+      if (CURRENT) sel.value = CURRENT;
+      sel.disabled = !META.projects.length;
+
+      const pills = document.getElementById("provider-pills");
+      pills.innerHTML = META.providers.map(p => {
+        const remoteTag = p.is_remote ? (CS_I18N.isZh() ? "(远程)" : "(Remote)") : "";
+        const paidTag = p.is_paid_api ? (CS_I18N.isZh() ? "(付费)" : "(Paid)") : "";
+        const stTxt = p.available ? (CS_I18N.isZh() ? "就绪" : "Ready") : (CS_I18N.isZh() ? "未配置(降级manual)" : "Unconfigured (manual)");
+        return `<span class="pill ${p.available ? 'ok' : 'warn'}" title="${escapeHtml(p.reason)}">${escapeHtml(p.name)}${paidTag}${remoteTag}: ${stTxt}</span>`;
+      }).join("");
+
+      const sc = META.system && META.system.softcursor;
+      const scEl = document.getElementById("softcursor-pill");
+      if (sc && sc.supported) {
+        scEl.textContent = CS_I18N.isZh()
+          ? `当前: ${sc.mode} (raw=${sc.raw_mouse_trails}, 备份=${sc.backup_exists ? '有' : '无'})`
+          : `Current: ${sc.mode} (raw=${sc.raw_mouse_trails}, backup=${sc.backup_exists ? 'yes' : 'no'})`;
+      } else {
+        scEl.textContent = CS_I18N.isZh() ? "非 Windows 环境（不可用）" : "Non-Windows OS (N/A)";
+      }
+    }
+
+    async function selectProject(name, opts={}) {
+      if (!name) return;
+      const isNewSelection = (name !== CURRENT);
+      if (isNewSelection) {
+        document.getElementById("analysis-json-input").value = "";
+        document.getElementById("analysis-feedback").textContent = "";
+        document.getElementById("rework-user-feedback").value = "";
+        document.getElementById("rework-drawer").classList.add("hidden");
+        REWORK_CARD_STATE = "Normal";
+        REWORK_STATE = null;
+        REJECTED_CARD = null;
+        EYE_SUMMARY = null;
+      }
+      CURRENT = name;
+      document.getElementById("project-select").value = name;
+      const status = await api(`/api/projects/${encodeURIComponent(name)}`);
+      if (name !== CURRENT) return;
+      STATUS = status;
+      document.body.classList.add("working");
+      const m = STATUS.manifest;
+      document.getElementById("review-plan").classList.toggle("hidden", m.stage === "init" || STATUS.valid_gates.planned);
+      const quick = document.getElementById("quick-resume");
+      quick.classList.toggle("hidden", !m.quick_options?.mode || !["planned", "pilot_approved"].includes(m.stage));
+      quick.textContent = m.stage === "planned" ? L("离线生成试水图","Build pilot") : L("离线补齐并构建 17 态","Build 17 cursors");
+      if (isNewSelection) {
+        document.getElementById("verify-grid").replaceChildren();
+        for (const id of ["pilot-qa-box", "static-qa-box", "bframe-qa-box"]) renderQABox(id, null);
+        // Remember PointerOnly preference when reopening a project that already exported it
+        const hasPtrZip = ((STATUS.exports && STATUS.exports.windows_zips) || []).some(z => /_PointerOnly\.zip$/i.test(z.name));
+        document.getElementById("cb-ptronly").checked = hasPtrZip;
+        // Collapse the New Project form and Welcome Guide when inspecting an existing project past init
+        const createBox = document.getElementById("create-project-box");
+        if (createBox) createBox.open = (m.stage === "init");
+        const welcomeBox = document.getElementById("novice-home-cards");
+        if (welcomeBox) welcomeBox.open = false;
+      }
+      document.getElementById("cur-proj-name").textContent = `${m.display_title} (${m.project_name})`;
+      const staleKeys = Object.keys(STATUS.stale_artifacts || {});
+      document.getElementById("cur-stage-pill").textContent = staleKeys.length
+        ? `${CS_I18N.t("bar.stage")} ${m.stage} (${CS_I18N.t("bar.stale")} ${staleKeys.join(",")})`
+        : `${CS_I18N.t("bar.stage")} ${m.stage}`;
+      populateStateSelectors(m.states);
+      syncPackageModeFromGates();
+      renderPlanEditor(m);
+      await renderProjectAssets(m);
+      renderExports(STATUS.exports, m.project_name);
+      updateStageUi();
+      await loadTaskCards();
+      if (isNewSelection && opts.autoSwitchTab !== false) {
+        showTab(targetTabForStage(m.stage, STATUS.valid_gates, m));
+      } else {
+        if (ACTIVE_TAB === 3) { await loadEyeSummary(); await loadEyeAnnotator(); }
+        if (ACTIVE_TAB === 4) await loadHotspotPreview();
+      }
+    }
+
+    function populateStateSelectors(states) {
+      const html = states.map(st => `<option value="${st.key}">#${String(st.id).padStart(2,'0')} ${escapeHtml(CS_I18N.stateLabel(st))} (${st.key})</option>`).join("");
+      ["eye-state-sel", "hs-state-sel", "bframe-state-sel"].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = html;
+        if (prev) el.value = prev;
+        else if (id === "bframe-state-sel") el.value = "Busy";
+      });
+    }
+
+    function renderPlanEditor(m) {
+      const p = m.palette;
+      byId("plan-editor").oninput = () => { byId("plan-editor").dataset.dirty = "true"; };
+      delete byId("plan-editor").dataset.dirty;
+
+      const enc = encodeURIComponent(m.project_name);
+      const refThumb = (m.source_image && STATUS.assets && STATUS.assets.source_exists)
+        ? `<img class="thumb-preview" src="/files/${enc}/${m.source_image}?t=${Date.now()}" alt="当前参考图" title="当前角色参考图" />`
+        : "";
+      const styleOpts = [
+        ["chibi_bold", L("可爱粗描边 Q版风","Chibi")],
+        ["flat_clean", L("极简轻扁平风","Flat")],
+        ["tech_sharp", L("锐利科技/赛博风","Tech")],
+        ["pixel_retro", L("复古像素风","Pixel")],
+      ];
+      const motifOpts = [
+        ["star", L("星芒 star","Star")], ["wheat", L("稻穗 wheat","Wheat")], ["paw", L("猫爪 paw","Paw")],
+        ["petal", L("花瓣 petal","Petal")], ["diamond", L("菱晶 diamond","Diamond")], ["dot", L("圆点 dot","Dot")],
+      ];
+
+      document.getElementById("plan-editor").innerHTML = `
+        <div class="row" style="margin-bottom:8px;align-items:center;">
+          ${refThumb}
+          <div style="flex:1;min-width:220px;">
+            <div class="row" style="margin-bottom:6px;">
+              <label>${L("描边","Outline")} <input type="color" id="ed-outline" value="${escapeHtml(p.outline)}" oninput="document.getElementById('ed-outline-hex').textContent=this.value.toUpperCase()" /> <code class="hex-tag" id="ed-outline-hex">${escapeHtml(String(p.outline||'').toUpperCase())}</code></label>
+              <label>${L("底色","Fill")} <input type="color" id="ed-fill" value="${escapeHtml(p.fill)}" oninput="document.getElementById('ed-fill-hex').textContent=this.value.toUpperCase()" /> <code class="hex-tag" id="ed-fill-hex">${escapeHtml(String(p.fill||'').toUpperCase())}</code></label>
+              <label>${L("强调","Accent")} <input type="color" id="ed-accent" value="${escapeHtml(p.accent)}" oninput="document.getElementById('ed-accent-hex').textContent=this.value.toUpperCase()" /> <code class="hex-tag" id="ed-accent-hex">${escapeHtml(String(p.accent||'').toUpperCase())}</code></label>
+            </div>
+            <div class="row">
+              <label>${L("抠图背景色","Key color")} <select id="ed-chroma">
+                <option value="#FF00FF" ${p.chroma_bg==="#FF00FF"?"selected":""}>#FF00FF ${L("品红","Magenta")}</option>
+                <option value="#00FF00" ${p.chroma_bg==="#00FF00"?"selected":""}>#00FF00 ${L("绿幕","Green")}</option>
+                <option value="#00FFFF" ${p.chroma_bg==="#00FFFF"?"selected":""}>#00FFFF ${L("青幕","Cyan")}</option>
+              </select></label>
+            </div>
+          </div>
+        </div>
+        <div class="row" style="margin-bottom:8px;">
+          <label>${L("指针风","Style")} <select id="ed-style">
+            ${styleOpts.map(([k, lbl]) => `<option value="${k}" ${m.pointer_style===k?"selected":""}>${lbl}</option>`).join("")}
+          </select></label>
+          <label>${L("纹样","Motif")} <select id="ed-motif">
+            ${motifOpts.map(([k, lbl]) => `<option value="${k}" ${m.motif===k?"selected":""}>${lbl}</option>`).join("")}
+          </select></label>
+          <label>FPS <input type="number" id="ed-fps" value="${m.fps}" min="4" max="30" style="width:64px;" /></label>
+          <label><input type="checkbox" id="ed-transparent" ${m.transparent_stickers!==false?"checked":""} /> ${L("透明GIF","Transparent GIF")}</label>
+        </div>
+      `;
+
+      // Render collapsible 17-state pose plan table right in Stage 0
+      const statesDrawer = document.getElementById("plan-states-drawer");
+      const statesWrap = document.getElementById("plan-states-table-wrap");
+      if (statesDrawer && statesWrap && Array.isArray(m.states) && m.states.length) {
+        statesDrawer.classList.remove("hidden");
+        statesWrap.innerHTML = `<table class="pose-table">
+          <thead><tr><th>#</th><th>${L("形态","Cursor")}</th><th>${L("动效 / 粒子","Motion and particles")}</th><th>${L("动作与表情","Pose")}</th></tr></thead>
+          <tbody>${m.states.map(st => `<tr>
+            <td>${String(st.id).padStart(2,'0')}</td>
+            <td><strong>${escapeHtml(CS_I18N.stateLabel(st))}</strong> <span class="muted">(${escapeHtml(st.key)})</span></td>
+            <td>${escapeHtml(L(MOTION_CN[st.motion_preset] || st.motion_preset, st.motion_preset.replaceAll("_"," ")))} · ${escapeHtml(L(PARTICLE_CN[st.particle] || st.particle, st.particle.replaceAll("_"," ")))}${st.blink ? L(" · 眨眼"," · Blink") : ''}</td>
+            <td>${escapeHtml(st.pose_prompt)}</td>
+          </tr>`).join("")}</tbody>
+        </table>`;
+      }
+    }
+
+    async function renderProjectAssets(m) {
+      const ts = Date.now();
+      const base = `/files/${encodeURIComponent(m.project_name)}`;
+
+      // Stage 1 preview + QA
+      const pa = document.getElementById("pilot-preview-area");
+      pa.innerHTML = m.pilot_sheet && STATUS.assets.pilot_preview_exists
+        ? `<img class="preview-wide" src="${base}/pilot/pilot_preview.png?t=${ts}" />`
+        : `<p class="muted">${L("尚未导入试水图。","Import a pilot sheet to preview it.")}</p>`;
+      if (STATUS.qa_reports && STATUS.qa_reports.pilot) renderQABox("pilot-qa-box", STATUS.qa_reports.pilot);
+
+      // Stage 2 previews + 17 cards
+      const sa = document.getElementById("static-preview-area");
+      sa.innerHTML = STATUS.stale_artifacts.static
+        ? `<p class="muted">${L("请重新生成静态预览。","Rebuild the static preview.")}</p>`
+        : STATUS.assets.static_grid_exists
+        ? `<img class="preview-wide" src="${base}/previews/static_grid.png?t=${ts}" /><img class="preview-wide" src="${base}/previews/real_size_qa.png?t=${ts}" />`
+        : "";
+
+      const sc = document.getElementById("static-cards");
+      const qas = STATUS.qa_reports || {};
+      sc.innerHTML = m.states.map(st => {
+        const fn = `${String(st.id).padStart(2,'0')}_${st.key}.png`;
+        const exists = STATUS.static_files.includes(fn);
+        const q = qas[`state:${st.key}`];
+        const qBadge = q ? `<span class="pill ${q.grade==='good'?'ok':(q.grade==='warn'?'warn':'err')}" style="margin-bottom:4px;">QA ${q.score}</span>` : "";
+        return `<div class="mini-card">
+          ${exists ? `<img src="${base}/stickers_static/${fn}?t=${ts}" />` : `<div class="muted">${L('待导入','Missing image')}</div>`}
+          <div style="font-weight:800;font-size:13px">#${String(st.id).padStart(2,'0')} ${escapeHtml(CS_I18N.stateLabel(st))}</div>
+          <div class="muted" style="font-size:11px;margin-bottom:4px">${escapeHtml(st.key)} ${qBadge}</div>
+          <div class="row" style="justify-content:center;gap:4px;">
+            <button class="btn btn-sm" onclick="openReworkDrawer('${st.key}')">${exists ? L("返修卡/质检","Review") : L("单态绘制卡","Prompt")}</button>
+            <button class="btn btn-sm" onclick="triggerRework('${st.key}')">${exists ? L("替换","Replace") : L("导入","Import")}</button>
+          </div>
+        </div>`;
+      }).join("");
+
+      // Stage 3 B-frames & previews
+      const bfs = STATUS.bframes_present || [];
+      document.getElementById("bframe-count-pill").textContent = L("已导入 B 帧","Action frames") + " · " + bfs.length;
+
+      const aa = document.getElementById("anim-preview-area");
+      const linkHtml = document.getElementById("open-preview-html");
+      const hasAnim = STATUS.assets.animated_gif_exists && !STATUS.stale_artifacts.animated && ["ready","unapproved"].includes(STATUS.exports?.animated_stickers_status);
+      if (hasAnim) {
+        aa.innerHTML = `<img class="preview-wide" src="${base}/previews/animated_preview.gif?t=${ts}" />`;
+        linkHtml.href = `${base}/preview.html`;
+        linkHtml.classList.remove("hidden");
+      } else {
+        aa.innerHTML = "";
+        linkHtml.classList.add("hidden");
+      }
+
+      const blinkRefs = STATUS.blink_references || [];
+      document.getElementById("anim-cards").innerHTML = hasAnim
+        ? m.states.map(st => `<div class="mini-card">
+            <img src="${base}/previews/gifs/${st.key}.gif?t=${ts}" />
+            <div style="font-weight:800;font-size:13px">#${String(st.id).padStart(2,'0')} ${escapeHtml(CS_I18N.stateLabel(st))}</div>
+            <div class="muted" style="font-size:11px">${escapeHtml(L(MOTION_CN[st.motion_preset] || st.motion_preset, st.motion_preset.replaceAll("_"," ")))} · ${escapeHtml(L(PARTICLE_CN[st.particle] || st.particle, st.particle.replaceAll("_"," ")))}${blinkRefs.includes(st.key) ? L(" · 闭眼参考"," · Blink reference") : ""}${bfs.includes(st.key) ? L(" · 含B帧"," · Action frame") : ""}</div>
+          </div>`).join("")
+        : "";
+    }
+
+    // ---------------------------------------------------------
+    // External AI Character Analysis JSON Import (Req 5 & 9)
+    // ---------------------------------------------------------
+    async function importAnalysisJson() {
+      if (!CURRENT) return toast(L("请先创建或选择一个项目","Select a project first"), true);
+      const raw = document.getElementById("analysis-json-input").value.trim();
+      const fb = document.getElementById("analysis-feedback");
+      if (!raw) return toast(L("请粘贴分析结果", "Paste the analysis JSON."), true);
+      try {
+        const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/analysis/import`, "POST", { raw });
+        fb.textContent = `✅ 校验通过！已应用字段：${res.applied_fields.join(", ")}`;
+        fb.style.color = "var(--ok)";
+        await loadMeta();
+        await selectProject(CURRENT, { autoSwitchTab: false });
+        toast(L("方案已更新", "Design updated."));
+      } catch (e) {
+        fb.textContent = `❌ 校验失败：${e.message}`;
+        fb.style.color = "var(--err)";
+        toast(e.message, true);
+      }
+    }
+
+    async function switchCurrentProvider() {
+      if (!CURRENT) return toast(L("请先选择项目","Choose a project first"), true);
+      const prov = document.getElementById("new-provider").value;
+      try {
+        await api(`/api/projects/${encodeURIComponent(CURRENT)}/plan`, "POST", { provider: prov });
+        await selectProject(CURRENT);
+        toast(L("生成方式已更改", "Provider updated."));
+      } catch (e) { toast(e.message, true); }
+    }
+
+    // ---------------------------------------------------------
+    // Targeted Single-State Rework & Local QA Drawer (Req 6 & 8)
+    // ---------------------------------------------------------
+    async function openReworkDrawer(stateKey) {
+      if (!CURRENT) return;
+      REJECTED_CARD = null;
+      REWORK_CARD_STATE = stateKey;
+      const drawer = document.getElementById("rework-drawer");
+      drawer.classList.remove("hidden");
+      document.getElementById("rework-drawer-title").textContent = `🔧 单态本地质检与定向返修任务卡 · ${stateKey}`;
+      await refreshReworkCard(false);
+      drawer.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    async function refreshReworkCard(showToast=false) {
+      if (!CURRENT) return;
+      const fb = document.getElementById("rework-user-feedback").value.trim();
+      if (REJECTED_CARD) {
+        CARDS.rework = {
+          ...REJECTED_CARD,
+          prompt_zh: REJECTED_CARD.prompt_zh + (fb ? "\n\n补充要求：" + fb : ""),
+          prompt_en: REJECTED_CARD.prompt_en + (fb ? "\n\nUser feedback: " + fb : ""),
+        };
+        renderAllCards();
+        if (showToast) toast(L("提示词已更新", "Prompt updated."));
+        return;
+      }
+      try {
+        const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/qa?kind=state&ref=${encodeURIComponent(REWORK_CARD_STATE)}&feedback=${encodeURIComponent(fb)}`);
+        renderQABox("rework-qa-detail", res.qa_report);
+        if (res.rework_card) {
+          if (!CARDS) CARDS = {};
+          CARDS.rework = res.rework_card;
+          renderAllCards();
+        }
+        if (showToast) toast(L("提示词已更新", "Prompt updated."));
+      } catch (e) {
+        // Fallback: still show rework prompt card even if sticker not uploaded yet
+        await loadTaskCards();
+        document.getElementById("rework-qa-detail").innerHTML = `<div class="muted">该形态尚未导入素材，已生成标准单态绘制提示词。</div>`;
+        if (showToast) toast(L("提示词已更新", "Prompt updated."));
+      }
+    }
+
+    // ---------------------------------------------------------
+    // Eye Coordinate Annotator Canvas & 17-State Blink Summary
+    // ---------------------------------------------------------
+    async function loadEyeSummary() {
+      if (!CURRENT) return;
+      const project = CURRENT;
+      const pill = document.getElementById("eye-summary-pill");
+      const wrap = document.getElementById("eye-summary-chips");
+      try {
+        const sum = await api(`/api/projects/${encodeURIComponent(project)}/eyes`);
+        if (project !== CURRENT) return;
+        EYE_SUMMARY = sum;
+        const okAll = sum.blink_ready >= sum.blink_total && sum.blink_total > 0;
+        pill.className = `pill ${okAll ? "ok" : "warn"}`;
+        pill.textContent = CS_I18N.isZh()
+          ? `眨眼就绪 ${sum.blink_ready}/${sum.blink_total}`
+          : `Blink Ready ${sum.blink_ready}/${sum.blink_total}`;
+        const curSel = document.getElementById("eye-state-sel").value;
+        const blinkItems = (sum.states || []).filter(s => s.blink_enabled || s.has_override);
+        wrap.innerHTML = blinkItems.map(it => {
+          const isOk = !!it.will_blink;
+          const tag = it.status === "override" ? "🎯" : (it.status === "blink_sprite" ? "✨" : (it.status === "auto" ? "✅" : "⚠️"));
+          const reasonTxt = it.reason_code ? CS_I18N.eyeReasonLabel(it.reason_code) : "";
+          const desc = reasonTxt || (it.status === "override"
+            ? "手动标注生效"
+            : (it.status === "blink_sprite"
+              ? "闭眼参考图生效"
+              : (it.status === "auto"
+                ? (it.blink_sprite_rejected ? "自动检出（闭眼参考图轮廓不匹配已回退）" : "自动检出")
+                : (it.partial_override ? "仅标了1只眼·需补齐双眼" : (it.blink_sprite_rejected ? "闭眼参考图轮廓不匹配且未检出·点此标注" : "未检出·点此标注")))));
+          return `<button type="button" class="eye-chip ${isOk ? "ok" : "warn"} ${curSel === it.key ? "active" : ""}" title="${escapeHtml(CS_I18N.stateLabel(it))}：${escapeHtml(desc)}" onclick="selectEyeState('${it.key}')">${tag} #${String(it.id).padStart(2,'0')} ${escapeHtml(CS_I18N.stateLabel(it))}</button>`;
+        }).join("");
+      } catch (e) {
+        if (pill) { pill.className = "pill"; pill.textContent = L("等待素材","Waiting for artwork"); }
+        if (wrap) wrap.innerHTML = "";
+      }
+    }
+
+    function selectEyeState(stKey) {
+      const sel = document.getElementById("eye-state-sel");
+      if (sel) sel.value = stKey;
+      loadEyeAnnotator();
+      if (EYE_SUMMARY) {
+        document.querySelectorAll("#eye-summary-chips .eye-chip").forEach(btn => {
+          btn.classList.toggle("active", btn.getAttribute("onclick") === `selectEyeState('${stKey}')`);
+        });
+      }
+    }
+
+    async function loadEyeAnnotator() {
+      if (!CURRENT) return;
+      const stKey = document.getElementById("eye-state-sel").value || "Normal";
+      try {
+        const info = await api(`/api/projects/${encodeURIComponent(CURRENT)}/eyes/${encodeURIComponent(stKey)}`);
+        EYE_AUTO = info.auto_eyes_256 || [];
+        EYE_OVERRIDE = (info.override_eyes_256 || []).map(e => [...e]);
+        const refNote = info.blink_sprite_usable
+          ? " | ✨ 已启用 sheet3 闭眼参考图"
+          : (info.blink_sprite_rejected
+            ? " | ⚠️ 检测到 sheet3 闭眼参考图但与当前立绘轮廓不匹配，已自动回退"
+            : "");
+        const ovrNote = info.partial_override ? (CS_I18N.isZh() ? " (⚠️ 需标注双眼才生效)" : " (⚠️ Mark both eyes)") : "";
+        document.getElementById("eye-coords-readout").textContent = CS_I18N.isZh()
+          ? `自动检测: ${EYE_AUTO.length ? JSON.stringify(EYE_AUTO) : '未检出'} | 手动覆盖: ${EYE_OVERRIDE.length ? JSON.stringify(EYE_OVERRIDE) : '无'}${ovrNote}${refNote}`
+          : `Auto: ${EYE_AUTO.length ? JSON.stringify(EYE_AUTO) : 'none'} | Override: ${EYE_OVERRIDE.length ? JSON.stringify(EYE_OVERRIDE) : 'none'}${ovrNote}${refNote}`;
+        const img = new Image();
+        img.onload = () => { EYE_IMG = img; redrawEyeCanvas(); };
+        img.onerror = () => { EYE_IMG = null; redrawEyeCanvas(); };
+        img.src = `/files/${encodeURIComponent(CURRENT)}/${info.sticker_url}?t=${Date.now()}`;
+      } catch (e) { EYE_IMG = null; redrawEyeCanvas(); }
+    }
+
+    function redrawEyeCanvas() {
+      const cvs = document.getElementById("eye-canvas");
+      const ctx = cvs.getContext("2d");
+      ctx.clearRect(0, 0, 256, 256);
+      if (EYE_IMG) ctx.drawImage(EYE_IMG, 0, 0, 256, 256);
+      ctx.save(); ctx.strokeStyle = "#1aa35c"; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+      EYE_AUTO.forEach((e) => {
+        const [x, y, rx, ry] = [e[0], e[1], Math.max(4, e[2] || 9), Math.max(4, e[3] || e[2] || 9)];
+        ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+      });
+      ctx.restore();
+      ctx.save(); ctx.strokeStyle = "#d92b5a"; ctx.lineWidth = 2.5;
+      EYE_OVERRIDE.forEach((e, idx) => {
+        if (!e) return;
+        const [x, y, rx, ry] = [e[0], e[1], Math.max(4, e[2] || 10), Math.max(4, e[3] || e[2] || 10)];
+        ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "#d92b5a"; ctx.font = "bold 11px sans-serif";
+        ctx.fillText(idx === 0 ? "L" : "R", x - 4, y - Math.max(6, ry) - 3);
+      });
+      ctx.restore();
+    }
+
+    document.getElementById("eye-canvas").addEventListener("click", (ev) => {
+      if (!CURRENT) return;
+      const rect = ev.target.getBoundingClientRect();
+      const x = Math.round((ev.clientX - rect.left) * 256 / rect.width);
+      const y = Math.round((ev.clientY - rect.top) * 256 / rect.height);
+      const r = Number(document.getElementById("eye-radius").value) || 10;
+      const idx = Number(document.getElementById("eye-which-sel").value) || 0;
+      EYE_OVERRIDE[idx] = [x, y, r, r];
+      document.getElementById("eye-which-sel").value = idx === 0 ? "1" : "0";
+      document.getElementById("eye-coords-readout").textContent =
+        `自动检测: ${EYE_AUTO.length ? JSON.stringify(EYE_AUTO) : '未检出'} | 手动覆盖(待保存): ${JSON.stringify(EYE_OVERRIDE.filter(Boolean))}`;
+      redrawEyeCanvas();
+    });
+
+    async function saveEyeOverride() {
+      if (!CURRENT) return toast(L("请先选择项目","Choose a project first"), true);
+      const stKey = document.getElementById("eye-state-sel").value;
+      const validEyes = EYE_OVERRIDE.filter(Boolean);
+      if (validEyes.length < 2) return toast(L("请先标注左右眼", "Mark both eyes first."), true);
+      try {
+        await api(`/api/projects/${encodeURIComponent(CURRENT)}/plan`, "POST", { eye_overrides: { [stKey]: validEyes } });
+        toast(L("标注已保存", "Eye positions saved."));
+        await buildAnimatedAsync(false);
+        await loadEyeSummary();
+        await loadEyeAnnotator();
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function clearEyeOverride() {
+      if (!CURRENT) return;
+      const stKey = document.getElementById("eye-state-sel").value;
+      try {
+        EYE_OVERRIDE = [];
+        await api(`/api/projects/${encodeURIComponent(CURRENT)}/plan`, "POST", { eye_overrides: { [stKey]: [] } });
+        await loadEyeSummary();
+        await loadEyeAnnotator();
+        toast(L("标注已清除", "Eye positions cleared."));
+      } catch (e) { toast(e.message, true); }
+    }
+
+    // ---------------------------------------------------------
+    // Hotspot Crosshair Inspector Canvas (with monotonic race guard!)
+    // ---------------------------------------------------------
+    async function loadHotspotPreview() {
+      if (!CURRENT) return;
+      const reqId = ++HS_REQ_ID;
+      const project = CURRENT;
+      const stKey = document.getElementById("hs-state-sel").value || "Normal";
+      const preset = document.getElementById("hs-preset-sel").value || "C";
+      try {
+        const info = await api(`/api/projects/${encodeURIComponent(project)}/hotspot/${encodeURIComponent(stKey)}?preset=${encodeURIComponent(preset)}`);
+        if (reqId !== HS_REQ_ID || project !== CURRENT) return;
+        const [hx, hy] = info.hotspot_256;
+        const [hx64, hy64] = info.hotspot_64;
+        const pbox = info.pointer_box_256;
+        document.getElementById("hs-coords-readout").textContent =
+          `${info.preset} · ${pbox}px · ${L("热点","Hotspot")} 256px (${hx}, ${hy}) · 64px (${hx64}, ${hy64})`;
+        const pad = document.getElementById("hs-hover-pad");
+        const cssUrl = `/api/projects/${encodeURIComponent(project)}/hotspot-image/${encodeURIComponent(stKey)}?preset=${encodeURIComponent(preset)}&size=64&t=${Date.now()}`;
+        pad.style.cursor = `url("${cssUrl}") ${Math.round(hx64)} ${Math.round(hy64)}, auto`;
+
+        const img = new Image();
+        img.onload = () => {
+          if (reqId !== HS_REQ_ID || project !== CURRENT) return;
+          const cvs = document.getElementById("hs-canvas");
+          const ctx = cvs.getContext("2d");
+          ctx.clearRect(0, 0, 256, 256);
+          ctx.drawImage(img, 0, 0, 256, 256);
+          ctx.save(); ctx.strokeStyle = "rgba(59,111,216,0.7)"; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+          ctx.strokeRect(0.5, 0.5, pbox, pbox); ctx.restore();
+          ctx.save(); ctx.strokeStyle = "#e02424"; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(0, hy); ctx.lineTo(256, hy); ctx.moveTo(hx, 0); ctx.lineTo(hx, 256); ctx.stroke();
+          ctx.beginPath(); ctx.arc(hx, hy, 5, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+        };
+        img.src = `/api/projects/${encodeURIComponent(project)}/hotspot-image/${encodeURIComponent(stKey)}?preset=${encodeURIComponent(preset)}&t=${Date.now()}`;
+      } catch (e) {}
+    }
+
+    // ---------------------------------------------------------
+    // Workflow Actions (Strict Confirmation, Validation & Async Jobs)
+    // ---------------------------------------------------------
+    async function initProject() {
+      if (IN_FLIGHT.has("init")) return;
+      const f = SOURCE_FILE_OBJ || document.getElementById("new-image").files[0];
+      if (!f) return toast(CS_I18N.isZh() ? "请先拖入、选择或粘贴一张参考图片" : "Please drop, select, or paste a reference image first.", true);
+      const name = document.getElementById("new-name").value.trim() || "my_cursor";
+      IN_FLIGHT.add("init");
+      const btn = document.getElementById("btn-init-project");
+      if (btn) btn.disabled = true;
+      toast(CS_I18N.isZh() ? "正在本地校验图片、提取色板并生成双语创作任务卡..." : "Validating image locally, extracting palette, and generating bilingual prompt cards...");
+      try {
+        const b64 = await fileToB64(f);
+        const res = await api("/api/projects/init", "POST", {
+          project_name: name,
+          display_title: document.getElementById("new-title").value.trim() || name,
+          pointer_style: document.getElementById("new-style").value,
+          motif: document.getElementById("new-motif").value,
+          provider: document.getElementById("new-provider").value,
+          character_notes: document.getElementById("new-notes").value.trim(),
+          transparent_stickers: document.getElementById("new-transparent").checked,
+          overwrite: document.getElementById("new-overwrite").checked,
+          image_b64: b64, filename: f.name || "source.png",
+        });
+        await loadMeta();
+        await selectProject(res.project_name);
+        toast(CS_I18N.isZh() ? "项目创建成功！可复制视觉分析提示词给任意 AI 或直接确认设计方案。" : "Project created! Copy the visual analysis prompt for any AI or approve the design plan.");
+      } catch (e) { toast(e.message, true); }
+      finally {
+        IN_FLIGHT.delete("init");
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function quickFromForm() {
+      const f = SOURCE_FILE_OBJ || document.getElementById("new-image").files[0];
+      if (!f) return toast("请先选择或粘贴一张图片再运行单图离线简易模式", true);
+      const name = document.getElementById("new-name").value.trim() || "quick_cursor";
+      try {
+        const b64 = await fileToB64(f);
+        await runAsyncJob({
+          kind: "quick",
+          project_name: name,
+          display_title: document.getElementById("new-title").value.trim() || name,
+          pointer_style: document.getElementById("new-style").value,
+          motif: document.getElementById("new-motif").value,
+          image_b64: b64, filename: f.name || "source.png", presets: ["C"], platforms: ["windows", "macos"],
+          animated: true, overwrite: document.getElementById("new-overwrite").checked,
+        }, `${L("单图制作","New project")} (${name})`, async (res) => {
+          await loadMeta();
+          await selectProject(res.project_name);
+          showTab(0);
+          toast(L("离线项目已创建。请检查设计方案，确认后自动制作试水图。","Review the design to create a pilot."));
+        });
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function advanceQuick() {
+      const name = CURRENT;
+      try {
+        await runAsyncJob({kind: "quick_next", project_name: name}, L("离线生成预览","Building preview"), async res => {
+          await loadMeta();
+          if (name !== CURRENT) return;
+          await selectProject(name);
+          showTab(res.stage === "pilot_ready" ? 1 : 2);
+          toast(L("预览已生成，请检查后再确认。","Preview ready for review."));
+        });
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function runDemoAsync(forceOverwrite=false) {
+      const mascotSel = document.getElementById("demo-mascot-sel");
+      const mascot = (mascotSel && mascotSel.value) || "demo_mascot";
+      const projMap = { demo_mascot: "demo_starfox", demo_robo: "demo_pixelbot", demo_sprite: "demo_mistyleaf" };
+      const projName = projMap[mascot] || "demo_starfox";
+      if (META?.projects.some(p => p.project_name === projName)) return selectProject(projName);
+      try {
+        await runAsyncJob({
+          kind: "demo",
+          project_name: projName,
+          mascot,
+          presets: ["C"],
+          platforms: ["windows", "macos"],
+          overwrite: forceOverwrite === true,
+        }, CS_I18N.isZh() ? `离线示例构建 (${projName})` : `Offline Demo (${projName})`, async (res) => {
+          await loadMeta();
+          await selectProject(res.project_name);
+          showTab(0);
+          toast(CS_I18N.isZh() ? "示例已创建。请逐步确认方案、试水图和成品。" : "Offline demo created! Review and approve each step to preview and export.");
+        });
+      } catch (e) {
+        if (!forceOverwrite && e.status === 409 && /already exists/i.test(e.message || "")) {
+          return selectProject(projName);
+        }
+        toast(e.message, true);
+      }
+    }
+
+    async function savePlanEdits() {
+      if (!CURRENT) return toast(L("请先选择项目","Choose a project first"), true);
+      try {
+        await api(`/api/projects/${encodeURIComponent(CURRENT)}/plan`, "POST", {
+          pointer_style: document.getElementById("ed-style").value,
+          motif: document.getElementById("ed-motif").value,
+          fps: Number(document.getElementById("ed-fps").value) || 12,
+          transparent_stickers: document.getElementById("ed-transparent").checked,
+          palette: {
+            outline: document.getElementById("ed-outline").value,
+            fill: document.getElementById("ed-fill").value,
+            accent: document.getElementById("ed-accent").value,
+            chroma_bg: document.getElementById("ed-chroma").value,
+          },
+        });
+        await selectProject(CURRENT);
+        toast(L("设计已保存", "Design saved."));
+        return true;
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function approveGate(stage, nextTab, forcedPkgMode=null) {
+      if (!CURRENT) return toast(L("请先选择项目","Choose a project first"), true);
+      if (IN_FLIGHT.size) return;
+      IN_FLIGHT.add("approval");
+      try {
+        if (stage === "planned" && byId("plan-editor").dataset.dirty && !(await savePlanEdits())) return;
+        await api(`/api/projects/${encodeURIComponent(CURRENT)}/approve`, "POST", { stage, confirmed: true });
+        await loadMeta();
+        await selectProject(CURRENT);
+        showTab(nextTab);
+        if (STATUS.manifest.quick_options?.mode && ["planned", "pilot_approved"].includes(stage)) {
+          await advanceQuick();
+          return;
+        }
+        if (forcedPkgMode) document.getElementById("pkg-mode").value = forcedPkgMode;
+        toast(L("已确认", "Approved."));
+      } catch (e) { toast(e.message, true); }
+      finally { IN_FLIGHT.delete("approval"); }
+    }
+
+    async function rollbackTo(stage) {
+      if (!CURRENT) return toast(L("请先选择项目","Choose a project first"), true);
+      try {
+        await api(`/api/projects/${encodeURIComponent(CURRENT)}/rollback`, "POST", { to: stage, reason: "Web UI rollback" });
+        await loadMeta();
+        await selectProject(CURRENT);
+        toast(L("已退回上一步，素材已保留", "Previous step restored. Artwork retained."));
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function runPilot() {
+      if (!CURRENT) return toast(L("请先选择项目","Choose a project first"), true);
+      const prov = STATUS.manifest.provider;
+      const provInfo = (META && META.providers || []).find(p => p.name === prov);
+      let confirmPaid = false;
+      let confirmExternalUpload = false;
+      if ((provInfo?.is_remote && (provInfo.supports_reference_image || !provInfo.is_paid_api)) || (!provInfo && prov !== "manual")) {
+        const dest = provInfo?.target_host || prov;
+        confirmExternalUpload = confirm(L("允许本次向 " + dest + " 上传参考图片吗？", "Upload the reference image to " + dest + " for this request?"));
+        if (!confirmExternalUpload) return;
+      }
+      if (provInfo?.is_paid_api || prov === "gemini" || prov === "openai_compat") {
+        confirmPaid = confirm(L("使用 " + prov + " 可能产生费用。确认本次付费调用吗？", "Allow this billable request to " + prov + "? Charges may apply."));
+        if (!confirmPaid) return;
+      }
+      try {
+        const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/pilot`, "POST", {
+          confirm_paid: confirmPaid,
+          confirm_external_upload: confirmExternalUpload,
+          allow_fallback: true,
+        });
+        await loadMeta();
+        await selectProject(CURRENT, { autoSwitchTab: false });
+        if (res.downgrade_reason) {
+          toast(`已自动降级为离线模式：${res.downgrade_reason}`);
+        } else if (res.status === "awaiting_manual") {
+          toast(L("试做提示词已生成", "Pilot prompt ready."));
+        } else if (res.status === "already_exists") {
+          toast(L("试做提示词已更新", "Pilot prompt updated."));
+        } else {
+          toast(res.message || "试水任务卡已导出。");
+        }
+      } catch (e) { toast(e.message, true); }
+    }
+
+    function showImportError(err, box) {
+      const qa = err.payload?.qa_report;
+      if (qa) {
+        renderQABox(box, qa);
+        const card = err.payload.rework_card;
+        if (card) {
+          REWORK_CARD_STATE = card.state_key;
+          REJECTED_CARD = card;
+          CARDS.rework = card;
+          renderAllCards();
+          document.getElementById("rework-drawer-title").textContent = "未替换原图 · " + qa.state_label;
+          renderQABox("rework-qa-detail", qa);
+          document.getElementById("rework-drawer").classList.remove("hidden");
+        }
+        document.getElementById(box).scrollIntoView({block: "nearest"});
+      }
+      toast(err.message, true);
+    }
+
+    async function uploadPilotFile(f) {
+      if (!CURRENT) return toast(L("请先选择作品","Select a project first."), true);
+      if (!f) return;
+      try {
+        const b64 = await fileToB64(f);
+        const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/pilot`, "POST", { image_b64: b64, filename: f.name || "pilot.png", cols: 2, rows: 1 });
+        await loadMeta();
+        await selectProject(CURRENT, { autoSwitchTab: false });
+        renderQABox("pilot-qa-box", res.qa_report);
+        toast(L("试做图已导入", "Pilot imported."));
+      } catch (e) { showImportError(e, "pilot-qa-box"); }
+    }
+
+    async function uploadStaticSheetFile(f) {
+      if (!CURRENT) return toast(L("请先选择作品","Select a project first."), true);
+      if (!f) return;
+      try {
+        const b64 = await fileToB64(f);
+        const sel = document.getElementById("sheet-key-sel");
+        const sk = sel.value;
+        const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/static-import`, "POST", { sheet_key: sk, image_b64: b64, filename: f.name || `${sk}.png` });
+        // Auto-advance batch selector sheet1 -> sheet2 -> sheet3 to prevent accidental overwrite!
+        const nextSheet = sk === "sheet1" ? "sheet2" : (sk === "sheet2" ? "sheet3" : "sheet3");
+        sel.value = nextSheet;
+        await loadMeta();
+        await selectProject(CURRENT, { autoSwitchTab: false });
+        renderQABox("static-qa-box", res.qa_report);
+        const blinkNote = res.blink_reference ? " + #01 眨眼参考图 (raw/blink_Normal.png)" : "";
+        const nextNote = nextSheet !== sk ? `，已自动切换至下一批 ${nextSheet}` : "";
+        toast(L("拼图已导入", "Sheet imported."));
+      } catch (e) { showImportError(e, "static-qa-box"); }
+    }
+
+    async function uploadBatch17Files(fileList) {
+      if (!CURRENT) return toast(L("请先选择作品","Select a project first."), true);
+      const files = Array.from(fileList || []);
+      if (files.length !== 17) return toast(L("请恰好选择 17 张图片", "Choose exactly 17 images."), true);
+      toast(L("正在导入…", "Importing…"));
+      try {
+        const encoded = [];
+        for (const f of files) {
+          encoded.push({ filename: f.name, image_b64: await fileToB64(f) });
+        }
+        const needPilot = !(STATUS.valid_gates && STATUS.valid_gates.pilot_approved);
+        const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/import-sprites`, "POST", {
+          files: encoded,
+          also_prepare_pilot: needPilot,
+        });
+        await loadMeta();
+        await selectProject(CURRENT, { autoSwitchTab: false });
+        if (needPilot) showTab(1);
+        toast(needPilot ? L("请检查试做预览","Review your pilot.") : L("可以生成静态预览了","Ready for static preview."));
+      } catch (e) { showImportError(e, "static-qa-box"); }
+    }
+
+    async function uploadBFrameFile(f) {
+      if (!CURRENT) return toast(L("请先选择作品","Select a project first."), true);
+      if (!f) return;
+      const stKey = document.getElementById("bframe-state-sel").value || "Busy";
+      try {
+        const b64 = await fileToB64(f);
+        const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/import-bframe`, "POST", {
+          state: stKey, image_b64: b64, filename: f.name || `bframe_${stKey}.png`,
+        });
+        await loadMeta();
+        await selectProject(CURRENT, { autoSwitchTab: false });
+        renderQABox("bframe-qa-box", res.qa_report);
+        toast(L("已导入，请重新生成动画", "Frame imported. Rebuild animation."));
+      } catch (e) { showImportError(e, "bframe-qa-box"); }
+    }
+
+    function triggerRework(stateKey) {
+      REWORK_STATE = stateKey;
+      const inp = document.getElementById("rework-file");
+      inp.value = "";
+      inp.click();
+    }
+
+    async function submitSingleRework() {
+      const f = document.getElementById("rework-file").files[0];
+      if (!f || !REWORK_STATE || !CURRENT) return;
+      try {
+        const b64 = await fileToB64(f);
+        const rres = await api(`/api/projects/${encodeURIComponent(CURRENT)}/replace-state`, "POST", { state: REWORK_STATE, image_b64: b64, filename: f.name });
+        REJECTED_CARD = null;
+        document.getElementById("rework-drawer").classList.add("hidden");
+        const bres = await api(`/api/projects/${encodeURIComponent(CURRENT)}/static-build`, "POST", { force: false });
+        await loadMeta();
+        await selectProject(CURRENT, { autoSwitchTab: false });
+        renderQABox("static-qa-box", rres.qa_report);
+        toast(L("替换完成", "Image replaced."));
+      } catch (e) { showImportError(e, "static-qa-box"); }
+    }
+
+    async function buildStaticAsync(force) {
+      if (!CURRENT) return toast(L("请先选择项目","Choose a project first"), true);
+      try {
+        await runAsyncJob({ kind: "static_build", project_name: CURRENT, force }, L("生成静态预览", "Building static preview"), async (res) => {
+          await loadMeta();
+          await selectProject(CURRENT);
+          toast(L("已生成静态预览", "Static preview ready."));
+        });
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function buildAnimatedAsync(force) {
+      if (!CURRENT) return toast(L("请先选择项目","Choose a project first"), true);
+      try {
+        await runAsyncJob({ kind: "animate", project_name: CURRENT, force }, L("生成动画", "Rendering animation"), async (res) => {
+          await loadMeta();
+          await selectProject(CURRENT);
+          toast(L("动画已生成", "Animation ready."));
+        });
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function runPackageAsync(force) {
+      if (!CURRENT) return toast(L("请先选择项目","Choose a project first"), true);
+      const presets = Array.from(document.querySelectorAll(".cb-preset:checked")).map(el => el.value);
+      const platforms = [];
+      if (document.getElementById("cb-win").checked) platforms.push("windows");
+      if (document.getElementById("cb-mac").checked) platforms.push("macos");
+      if (!presets.length || !platforms.length) return toast(L("请选择尺寸和平台", "Select a size and platform."), true);
+      try {
+        await runAsyncJob({
+          kind: "package",
+          project_name: CURRENT,
+          presets,
+          platforms,
+          mode: document.getElementById("pkg-mode").value,
+          pointer_only: document.getElementById("cb-ptronly").checked,
+          force,
+        }, L("生成下载包", "Packaging"), async (res) => {
+          await loadMeta();
+          await selectProject(CURRENT);
+          await runVerify();
+          toast(L("打包完成", "Package ready."));
+        });
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function runVerify() {
+      if (!CURRENT) return toast(L("请先选择项目","Choose a project first"), true);
+      try {
+        const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/verify`);
+        renderVerify(res);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    function formatBytes(n) {
+      const v = Number(n) || 0;
+      if (v >= 1024 * 1024) return `${(v / (1024 * 1024)).toFixed(1)} MB`;
+      if (v >= 1024) return `${(v / 1024).toFixed(1)} KB`;
+      return `${v} B`;
+    }
+
+    function renderExports(exp, projectName) {
+      const box = document.getElementById("exports-box");
+      if (!box) return;
+      const zips = ((exp && exp.windows_zips) || []).filter(it => it.fresh !== false);
+      const inst = ((exp && exp.windows_installers) || []).filter(it => it.fresh !== false);
+      const capes = ((exp && exp.macos_capes) || []).filter(it => it.fresh !== false);
+      const packReady = !!(exp && exp.windows_theme_pack_ready);
+      const packSchemes = (exp && exp.windows_theme_pack_schemes) || [];
+      const stReady = !!(exp && exp.static_stickers_ready);
+      const anReady = !!(exp && exp.animated_stickers_ready);
+      const stDraft = !!(exp && exp.static_stickers_draft_ready);
+      const anDraft = !!(exp && exp.animated_stickers_draft_ready);
+      const stCount = (exp && exp.static_stickers_count) || 0;
+      const anCount = (exp && exp.animated_stickers_count) || 0;
+      const staleList = (exp && exp.stale_exports) || [];
+      if (!packReady && !zips.length && !inst.length && !capes.length && !stReady && !anReady && !stDraft && !anDraft && !staleList.length) {
+        box.classList.add("hidden");
+        box.innerHTML = "";
+        return;
+      }
+      const encProj = encodeURIComponent(projectName || CURRENT || "");
+      const mkLinks = (items, icon) => items.map(it =>
+        `<a class="btn btn-sm" href="/files/${encProj}/${it.rel.split('/').map(encodeURIComponent).join('/')}" download="${escapeHtml(it.name)}">${icon} ${escapeHtml(it.name)} (${formatBytes(it.bytes)})</a>`
+      ).join("");
+
+      const packHero = packReady
+        ? `<div class="pack-hero">
+            <div class="row" style="justify-content:space-between;align-items:center;">
+              <a class="btn btn-primary" id="dl-windows-theme-pack" href="/api/projects/${encProj}/download/windows-theme-pack.zip" download>${escapeHtml(CS_I18N.t("exp.pack_cta"))}</a>
+              <span class="pill ok">${packSchemes.length} ${CS_I18N.isZh() ? "个已校验有效档位" : "verified scheme(s)"}</span>
+            </div>
+            <div class="muted" style="margin-top:8px;font-size:12.5px;line-height:1.5;">${escapeHtml(CS_I18N.t("exp.pack_guide"))}</div>
+          </div>`
+        : "";
+
+      const winIndividual = (zips.length || inst.length)
+        ? `<details class="adv-drawer" style="margin-top:10px;">
+            <summary>${escapeHtml(CS_I18N.t("exp.adv_individual"))} (${zips.length} ZIP / ${inst.length} scripts)</summary>
+            ${zips.length ? `<div style="margin-top:8px;"><div class="muted" style="margin-bottom:4px;">Windows Preset ZIPs (17 .ani + Install.inf):</div><div class="row">${mkLinks(zips, "📦")}</div></div>` : ""}
+            ${inst.length ? `<div style="margin-top:8px;"><div class="muted" style="margin-bottom:4px;">Windows Standalone Scripts:</div><div class="row">${mkLinks(inst, "⚙️")}</div></div>` : ""}
+          </details>`
+        : "";
+
+      const macRow = capes.length
+        ? `<div class="mac-guide-box">
+            <strong>${escapeHtml(CS_I18N.t("exp.mac_guide_title"))}</strong>
+            <div class="row" style="margin:6px 0;">${mkLinks(capes, "🍎")}</div>
+            <div class="muted" style="font-size:12px;line-height:1.5;">${escapeHtml(CS_I18N.t("exp.mac_guide_body"))}</div>
+          </div>`
+        : "";
+
+      const stickerLinks = [];
+      if (stReady) {
+        stickerLinks.push(`<a class="btn btn-sm btn-primary" id="dl-stickers-static" href="/api/projects/${encProj}/download/stickers-static.zip" download>${escapeHtml(CS_I18N.t("exp.dl_static_formal", { count: stCount }))}</a>`);
+      } else if (stDraft) {
+        stickerLinks.push(`<a class="btn btn-sm" id="dl-stickers-static-draft" href="/api/projects/${encProj}/download/stickers-static.zip?draft=1" download>${escapeHtml(CS_I18N.t("exp.dl_static_draft"))}</a>`);
+      }
+      if (anReady) {
+        stickerLinks.push(`<a class="btn btn-sm btn-primary" id="dl-stickers-animated" href="/api/projects/${encProj}/download/stickers-animated.zip" download>${escapeHtml(CS_I18N.t("exp.dl_anim_formal", { count: anCount }))}</a>`);
+      } else if (anDraft) {
+        stickerLinks.push(`<a class="btn btn-sm" id="dl-stickers-animated-draft" href="/api/projects/${encProj}/download/stickers-animated.zip?draft=1" download>${escapeHtml(CS_I18N.t("exp.dl_anim_draft"))}</a>`);
+      }
+      const stickerRow = stickerLinks.length
+        ? `<div style="margin-top:10px;"><div class="muted" style="margin-bottom:4px;">${escapeHtml(CS_I18N.t("exp.stickers_heading"))}</div><div class="row">${stickerLinks.join("")}</div></div>`
+        : "";
+      const staleRow = staleList.length
+        ? `<div class="warn-box" style="margin-top:10px;padding:10px 12px;">
+            <strong>${escapeHtml(CS_I18N.t("exp.stale_heading", { count: staleList.length }))}</strong>
+            <ul style="margin:6px 0 0 18px;padding:0;font-size:12px;">${staleList.slice(0, 8).map(s => `<li><code>${escapeHtml(s.name)}</code> [${escapeHtml(s.status)}] — ${escapeHtml(s.reason)}</li>`).join("")}${staleList.length > 8 ? `<li>… +${staleList.length - 8}</li>` : ""}</ul>
+          </div>`
+        : "";
+      box.innerHTML = `
+        <div class="row" style="justify-content:space-between;">
+          <strong>${escapeHtml(CS_I18N.t("exp.heading"))}</strong>
+
+        </div>
+        ${packHero}${winIndividual}${macRow}${stickerRow}${staleRow}
+      `;
+      box.classList.remove("hidden");
+    }
+
+    function renderVerify(v) {
+      const box = document.getElementById("verify-grid");
+      const badge = s => `<span class="pill ${s==='passed'?'ok':(s==='skipped'?'warn':'err')}">${escapeHtml(String(s||'unknown').toUpperCase())}</span>`;
+      const errList = arr => (arr && arr.length)
+        ? `<ul style="margin:6px 0 0 16px;padding:0;font-size:12px;color:var(--err);">${arr.slice(0, 6).map(e => `<li>${escapeHtml(e)}</li>`).join("")}${arr.length > 6 ? `<li>… 另有 ${arr.length - 6} 项错误</li>` : ""}</ul>`
+        : "";
+      const fr = v.freshness || { status: "passed", stale_packages: [], reasons: [] };
+      const staleNote = fr.status === "stale"
+        ? `<div style="margin-top:6px;color:var(--err);font-weight:700;">产物已过期 (${fr.stale_packages.length} 项)：${escapeHtml(fr.stale_packages.join(", "))}</div>${errList(fr.reasons)}`
+        : "";
+      const zh = CS_I18N.isZh();
+      box.innerHTML = `
+        <div class="v-box">
+          <div><strong>${zh ? "Tier 1 · 文件生成 & 版本新鲜度" : "Tier 1 · Files & Freshness"}</strong> ${badge(fr.status === "stale" ? "stale" : v.generation.status)}</div>
+          <div class="muted" style="margin-top:6px">${zh ? "Windows 档位" : "Windows presets"}: ${v.generation.windows_presets.length} | macOS .cape: ${v.generation.macos_capes.length}</div>
+          ${staleNote}${errList(v.generation.errors)}
+        </div>
+        <div class="v-box">
+          <div><strong>${zh ? "Tier 2 · 全帧二进制结构 & CRC32" : "Tier 2 · Full-Frame Structure & CRC32"}</strong> ${badge(v.structure.status)}</div>
+          <div class="muted" style="margin-top:6px">.ani: ${v.structure.ani_passed}/${v.structure.ani_checked} (${v.structure.total_frames_checked}f / ${v.structure.total_tiers_checked} tiers)<br/>.cape: ${v.structure.cape_passed}/${v.structure.cape_checked} (PNG CRC: ${v.structure.total_png_chunks_verified})</div>
+          ${errList(v.structure.errors)}
+        </div>
+        <div class="v-box">
+          <div><strong>${zh ? "Tier 3 · OS 实机加载 & 内存热点" : "Tier 3 · OS Load & In-Memory Hotspots"}</strong> ${badge(v.os_runtime.status)}</div>
+          <div class="muted" style="margin-top:6px">${zh ? "平台" : "Platform"}: ${escapeHtml(v.os_runtime.platform)}<br/>WinAPI LoadCursorFromFileW: ${v.os_runtime.ani_passed}/${v.os_runtime.ani_checked} (${zh ? "热点校验" : "hotspots"}: ${v.os_runtime.hotspots_verified ?? v.os_runtime.ani_passed})</div>
+          ${errList(v.os_runtime.errors)}
+        </div>`;
+    }
+
+    async function applyToWindows() {
+      if (!CURRENT) return toast(L("请先选择项目","Choose a project first"), true);
+      const presets = Array.from(document.querySelectorAll(".cb-preset:checked")).map(el => el.value);
+      const preset = presets[0] || "C";
+      const mode = document.getElementById("pkg-mode").value;
+      if (!confirm(L(`确认将本机 Windows 鼠标指针切换为「${CURRENT}」${preset}档 (${mode}) 吗？（自动预检 + 备份原方案 + 失败自动事务回滚）`,`Apply ${CURRENT}, size ${preset} (${mode}) to Windows? This changes the system cursors and saves a backup.`))) return;
+      try {
+        const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/apply`, "POST", { preset, mode, confirm_system: true });
+        await loadMeta();
+        toast(L(`已应用并实机回读校验通过：${res.scheme_name}（备份已保存）`,`Windows cursors changed. Backup saved.`));
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function restoreWindows() {
+      if (!confirm(L("确认还原安装前备份的系统鼠标指针方案吗？",`Restore the Windows system cursors from the installation backup?`))) return;
+      try {
+        const res = await api("/api/system/restore", "POST", { confirm_system: true });
+        await loadMeta();
+        toast(L(`已还原系统鼠标方案：${res.scheme_name}`,`Windows cursors restored.`));
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function toggleSoftCursor(action) {
+      const msg = action === "enable"
+        ? L("[实验性功能] 确认启用软件光标 (SPI_SETMOUSETRAILS=-1) 以缓解 HDR 泛白吗？将自动备份原设置。",`Enable experimental software cursors for HDR? This changes mouse trails and saves the original value.`)
+        : L("确认恢复软件光标设置至备份值/默认硬件光标吗？",`Restore mouse trails from backup or use default hardware cursors?`);
+      if (!confirm(msg)) return;
+      try {
+        await api("/api/system/softcursor", "POST", { action, confirm_system: true });
+        await loadMeta();
+        toast(L(`SoftCursor (${action}) 执行成功！`,`Software cursor setting updated.`));
+      } catch (e) { toast(e.message, true); }
+    }
+
+    window.addEventListener("cs-lang-changed", () => {
+      syncLanguage();
+      if (META) renderMeta();
+      if (CURRENT && STATUS) {
+        const m = STATUS.manifest;
+        document.getElementById("cur-proj-name").textContent = `${m.display_title} (${m.project_name})`;
+        const staleKeys = Object.keys(STATUS.stale_artifacts || {});
+        document.getElementById("cur-stage-pill").textContent = staleKeys.length
+          ? `${CS_I18N.t("bar.stage")} ${m.stage} (${CS_I18N.t("bar.stale")} ${staleKeys.join(",")})`
+          : `${CS_I18N.t("bar.stage")} ${m.stage}`;
+        populateStateSelectors(m.states);
+        const edits = Array.from(byId("plan-editor").querySelectorAll("input,select"), el => [el.id, el.value, el.checked]);
+        const dirty = byId("plan-editor").dataset.dirty;
+        renderPlanEditor(m);
+        if (dirty) {
+          for (const [id, value, checked] of edits) {
+            byId(id).value = value;
+            if (checked !== undefined) byId(id).checked = checked;
+          }
+          byId("plan-editor").dataset.dirty = "true";
+        }
+        renderProjectAssets(m);
+        loadTaskCards();
+        renderExports(STATUS.exports, m.project_name);
+        updateStageUi();
+        if (ACTIVE_TAB === 3) { loadEyeSummary(); loadEyeAnnotator(); }
+        if (ACTIVE_TAB === 4) loadHotspotPreview();
+      } else {
+        document.getElementById("cur-proj-name").textContent = CS_I18N.t("bar.no_project");
+      }
+    });
+
+    CS_I18N.loadLocales().then(() => { syncLanguage(); loadMeta(); });
+  </script>
+</body>
+</html>

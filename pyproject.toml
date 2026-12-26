@@ -1,0 +1,87 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cursor-studio"
+version = "1.0.0rc7"
+description = "Turn your favorite character into an animated Windows (.ani) & macOS (.cape) cursor theme and transparent sticker pack — offline, open-source, and AI-platform-agnostic."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "ASSETS_LICENSE.md", "THIRD_PARTY_NOTICES.md"]
+requires-python = ">=3.10"
+keywords = [
+    "cursor",
+    "animated-cursor",
+    "custom-cursor",
+    "cursor-theme",
+    "windows-cursors",
+    "mousecape",
+    "sticker-maker",
+    "offline",
+    "desktop-customization",
+    "animation",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: End Users/Desktop",
+    "Intended Audience :: Developers",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Graphics",
+    "Topic :: Desktop Environment",
+]
+dependencies = [
+    "Pillow>=10.0.0",
+    "numpy>=1.24.0",
+]
+
+[project.optional-dependencies]
+gemini = ["google-genai>=1.0.0"]
+openai = ["openai>=1.3.0"]
+http = ["requests>=2.31.0"]
+portable = ["pyinstaller>=6.10.0"]
+dev = ["pytest>=8.0.0", "build>=1.0.0", "setuptools>=77.0.3", "wheel"]
+all = [
+    "google-genai>=1.0.0",
+    "openai>=1.3.0",
+    "requests>=2.31.0",
+    "pytest>=8.0.0",
+    "build>=1.0.0",
+    "setuptools>=77.0.3",
+    "wheel",
+]
+
+[project.scripts]
+cursor-studio = "cursor_studio.cli:main"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+cursor_studio = [
+    "data/presets/*.json",
+    "data/examples/*/*.png",
+    "data/examples/*/*.md",
+    "web/static/*.html",
+    "web/static/*.js",
+    "web/static/*.css",
+    "web/static/*.gif",
+    "web/static/*.svg",
+    "web/static/locales/*.json",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

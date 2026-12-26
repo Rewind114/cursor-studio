@@ -1,0 +1,109 @@
+name: Cursor Studio Release Candidate Build (Manual Only)
+
+# Strictly manual dispatch — NEVER auto-publishes on push, NEVER auto-uploads to PyPI or GitHub Releases.
+on:
+  workflow_dispatch:
+    inputs:
+      expected_version:
+        description: "Expected package version (e.g. 1.0.0rc7 or 1.0.0) to verify against pyproject.toml"
+        required: true
+        type: string
+      expected_tag:
+        description: "Optional Git tag (e.g. v1.0.0rc7) to verify matches expected_version"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  EXPECTED_VERSION: ${{ inputs.expected_version }}
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.check.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - id: check
+        env:
+          EXPECTED_TAG: ${{ inputs.expected_tag }}
+        run: python scripts/check_release.py
+
+  build-python-packages:
+    name: Build & Verify sdist + wheel
+    needs: preflight
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.commit }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build sdist and wheel from clean sdist
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "setuptools>=77.0.3" build wheel pytest
+          python -m build --sdist --outdir dist_release
+          python -c "import glob, tarfile, pathlib; td=pathlib.Path('sdist_src'); td.mkdir(); tarfile.open(glob.glob('dist_release/*.tar.gz')[0]).extractall(td)"
+          python -c "import glob, subprocess, sys; sub=glob.glob('sdist_src/*')[0]; subprocess.check_call([sys.executable, '-m', 'build', '--wheel', '--outdir', 'dist_release', sub])"
+          python scripts/check_release.py --dist dist_release
+          python scripts/audit_dist.py dist_release
+          python scripts/sync_resources.py --check
+      - name: Generate Python package SHA256SUMS
+        run: |
+          cd dist_release
+          sha256sum * > SHA256SUMS.python
+      - name: Upload candidate artifacts for human review (NOT published)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cursor-studio-python-dist
+          path: dist_release/*
+
+  build-windows-portable:
+    name: Build Windows x64 Portable Edition
+    needs: preflight
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.commit }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build Windows portable ZIP
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pyinstaller>=6.10.0" "Pillow>=10.0.0" "numpy>=1.24.0"
+          python scripts/build_portable.py --output-dir dist_portable
+      - name: Smoke-test extracted portable EXE
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem dist_portable\*.zip | Select-Object -First 1
+          Expand-Archive -Path $zip.FullName -DestinationPath "$env:TEMP\cs_smoke" -Force
+          $exe = Get-ChildItem "$env:TEMP\cs_smoke" -Recurse -Filter CursorStudio.exe | Select-Object -First 1
+          if (!$exe) { throw "Executable missing" }
+          $version = & $exe.FullName --version
+          if ($LASTEXITCODE -ne 0) { throw "Version command failed" }
+          $report = & $exe.FullName --check-resources
+          if ($LASTEXITCODE -ne 0) { throw "Resource check failed" }
+          $data = ($report -join [Environment]::NewLine) | ConvertFrom-Json
+          if (!$data.frozen -or !$data.web_ok -or !$data.presets_ok -or !$data.examples_ok) { throw "Incomplete bundle" }
+          if ($version -cne "Cursor Studio $($data.version)") { throw "Inconsistent executable version" }
+          if ($data.version -cne $env:EXPECTED_VERSION) { throw "Unexpected release version" }
+          (Get-FileHash -Algorithm SHA256 $zip.FullName).Hash.ToLower() + "  " + $zip.Name | Out-File -Encoding ascii dist_portable\SHA256SUMS.windows
+      - name: Upload Windows portable candidate artifact for human review (NOT published)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cursor-studio-windows-portable
+          path: |
+            dist_portable/*.zip
+            dist_portable/SHA256SUMS.windows

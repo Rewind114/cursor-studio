@@ -1,0 +1,22 @@
+include LICENSE README.md README.zh-CN.md CHANGELOG.md CONTRIBUTING.md
+include PRIVACY.md SECURITY.md ASSETS_LICENSE.md THIRD_PARTY_NOTICES.md CODE_OF_CONDUCT.md ROADMAP.md
+include AGENTS.md requirements.txt .gitignore .env.example
+
+recursive-include .github *.yml *.md
+recursive-include assets *.ico
+recursive-include examples *.png *.md
+recursive-include presets *.json
+recursive-include scripts *.py
+recursive-include tests *.py
+
+prune docs
+include docs/ARCHITECTURE.md docs/FAQ.md docs/FORMAT_SPECS.md docs/INSTALL_MACOS.md docs/INSTALL_WINDOWS.md docs/TROUBLESHOOTING.md docs/WORKFLOW.md
+include docs/assets/*.png docs/assets/*.svg docs/assets/*.gif
+include docs/assets/screenshots/*.png
+
+exclude ANTIGRAVITY_*.md GITHUB_RELEASE_READINESS.md
+exclude docs/V1_RELEASE_PLAN.md docs/ACCEPTANCE.md docs/RC*_ACCEPTANCE.md docs/acceptance-verification.png
+prune dist
+prune build
+prune projects
+prune .venv
