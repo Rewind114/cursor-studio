@@ -63,7 +63,7 @@ jobs:
           cd dist_release
           sha256sum * > SHA256SUMS.python
       - name: Upload candidate artifacts for human review (NOT published)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cursor-studio-python-dist
           path: dist_release/*
@@ -101,7 +101,7 @@ jobs:
           if ($data.version -cne $env:EXPECTED_VERSION) { throw "Unexpected release version" }
           (Get-FileHash -Algorithm SHA256 $zip.FullName).Hash.ToLower() + "  " + $zip.Name | Out-File -Encoding ascii dist_portable\SHA256SUMS.windows
       - name: Upload Windows portable candidate artifact for human review (NOT published)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cursor-studio-windows-portable
           path: |
