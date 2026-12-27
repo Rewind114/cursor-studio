@@ -5,6 +5,8 @@ import math
 import numpy as np
 from PIL import Image
 
+from .rig import analyze, painted_regions, validate_rig
+
 
 # Stable project keys, bilingual menu labels. Old projects retain their original keys on disk.
 MOTIONS = {
@@ -34,11 +36,45 @@ MOTIONS = {
     "doze": ("打瞌睡", "Sleepy nod"),
     "playful": ("俏皮眨眼摇摆", "Winking sway"),
     "tuft": ("头饰回弹", "Springy tuft"),
+    "deep_breath": ("深深吸气", "Deep inhale"),
+    "peek_side": ("侧身探头", "Peek around"),
+    "look_around": ("左右张望", "Look around"),
+    "shy": ("害羞低头", "Bashful dip"),
+    "shrug": ("微微耸肩", "Shoulder shrug"),
+    "proud": ("挺胸得意", "Proud stance"),
+    "slump": ("失落垂头", "Slump"),
+    "inspect": ("凝神端详", "Inspect closely"),
+    "hoist": ("用力托举", "Lift a weight"),
+    "hand_wave": ("手边轻挥", "Wrist wave"),
+    "clap": ("双手轻合", "Bring hands closer"),
+    "stomp": ("生气顿身", "Stomp in place"),
+    "turn_page": ("轻拨书页", "Page gesture"),
+    "recoil": ("受惊后仰", "Recoil"),
     "still": ("身体不动", "Still body"),
 }
-EYE_STYLES = ("blink", "wink", "sleepy", "glint")
+EYE_LABELS = {
+    "auto": ("自动眨眼", "Automatic blink"),
+    "double": ("快速双眨", "Double blink"),
+    "wink": ("画面左眼眨眼", "Wink (screen left)"),
+    "wink_right": ("画面右眼眨眼", "Wink (screen right)"),
+    "glance": ("眼神轻移", "Glance"),
+}
+EYE_STYLES = ("blink", "wink", "sleepy", "glint", "auto", "double", "wink_right", "glance")
+MODES = ("natural", "lively", "expressive", "quiet", "custom")
+PARTICLE_LABELS = {
+    "anger": ("怒气", "Irritation"),
+    "petals": ("飘落花瓣", "Petals"),
+    "bubbles": ("小气泡", "Bubbles"),
+    "speed": ("速度线", "Speed lines"),
+    "dizzy": ("晕眩星环", "Dizzy orbit"),
+    "idea": ("灵感灯泡", "Bright idea"),
+    "blush": ("害羞红晕", "Blush"),
+    "leaves": ("落叶", "Leaves"),
+    "alarm": ("慌张线", "Alarm lines"),
+    "confetti": ("彩纸", "Confetti"),
+}
 PARTICLES = ("none", "sweat", "question", "sleep", "heart", "note", "exclaim", "tears", "sparkle", "steam", "droplet", "fall_item", "wind_ribbon",
-             "lens_glint", "cross_pop", "beacon_ring")
+             "lens_glint", "cross_pop", "beacon_ring", *PARTICLE_LABELS)
 
 
 def motion_settings(state):
@@ -55,7 +91,18 @@ def motion_settings(state):
         "blink": bool(state.get("blink")),
         "eye_style": state.get("eye_style", "blink"),
         "use_bframe": state.get("use_bframe", True),
+        "rig_points": state.get("rig_points", {}),
+        "rig_masks": state.get("rig_masks", {}),
+        "motion_mode": state.get("motion_mode", "natural"),
+        "motion_locked": state.get("motion_locked", False),
     }
+
+
+def render_settings(state):
+    """The editing lock alone must never invalidate frame caches or approvals."""
+    settings = motion_settings(state)
+    del settings["motion_locked"]
+    return settings
 
 
 def checked_motion(state, changes):
@@ -66,11 +113,76 @@ def checked_motion(state, changes):
     amount = settings["motion_strength"]
     if (type(amount) is not int or not 0 <= amount <= 150
             or not isinstance(settings["motion_preset"], str) or settings["motion_preset"] not in MOTIONS
+            or settings["motion_mode"] not in MODES
+            or type(settings["motion_locked"]) is not bool
             or settings["eye_style"] not in EYE_STYLES
             or settings["particle"] not in PARTICLES
             or any(type(settings[k]) is not bool for k in ("blink", "follow_through", "use_bframe"))):
         raise ValueError("Invalid motion, strength or effect")
+    validate_rig(settings["rig_points"], settings["rig_masks"])
     return settings
+
+
+# Rules stay deterministic. Optional confidence/bounds are advisory and never serialized.
+_REACTIONS = {
+    "Normal": ("idle_breathe", "auto", "none"),
+    "Help": ("curious_tilt", "glance", "question"),
+    "Working": ("work_bob", "blink", "steam"),
+    "Busy": ("busy_wiggle", "double", "sweat"),
+    "Precision": ("inspect", "glint", "lens_glint"),
+    "Text": ("calm_read", "glance", "none"),
+    "HandWriting": ("write_stroke", "blink", "none"),
+    "Unavailable": ("no_shake", "blink", "anger"),
+    "Vertical": ("vertical_stretch", "blink", "none"),
+    "Horizontal": ("wind_wave", "blink", "wind_ribbon"),
+    "Diagonal1": ("diagonal_left", "blink", "none"),
+    "Diagonal2": ("diagonal_right", "blink", "none"),
+    "Move": ("carry_waddle", "blink", "speed"),
+    "Alternate": ("proud", "wink", "confetti"),
+    "Link": ("peer_lean", "glint", "heart"),
+    "Pin": ("pin_hop", "blink", "beacon_ring"),
+    "Person": ("hand_wave", "wink_right", "note"),
+}
+
+
+def recommend_motion(state, mode):
+    """Propose a patch. Preserve locks, existing manual rig edits and all artwork."""
+    current = motion_settings(state)
+    if current["motion_locked"]:
+        return {}
+    if mode == "reset":
+        from cursor_studio.schema import load_default_states
+        default = next((s for s in load_default_states() if s["key"] == state.get("key")), {})
+        return {k: v for k, v in motion_settings(default).items()
+                if k not in ("rig_points", "rig_masks", "motion_locked")}
+    if mode == "reduce":
+        return {"motion_strength": round(current["motion_strength"]*.60), "follow_through": False}
+    if mode == "eyes":
+        return {"motion_preset": "still", "blink": True, "particle": "none", "use_bframe": False}
+    if mode not in ("auto", *MODES):
+        raise ValueError("Unknown recommendation mode")
+    if mode in MODES:
+        return {"motion_mode": mode}
+
+    preset, style, particle = _REACTIONS.get(state.get("key"), _REACTIONS["Normal"])
+    pose = str(state.get("pose_prompt", "")).casefold()
+    closed = any(t in pose for t in ("eyes closed", "closed eyes", "闭眼", "双眼紧闭", "闭起双眼"))
+    prop = any(t in pose for t in ("book", "map", "basket", "fan ", "书", "地图", "篮", "扇"))
+    prop = prop or bool(current["rig_masks"].get("prop"))
+    bounds = state.get("bounds")
+    if bounds is not None:
+        l, t, r, b = bounds
+        crowded = min(l, t, 1-r, 1-b) < .02 or b-t > 1.5*(r-l)
+    else:
+        crowded = False
+    confident = (state.get("confidence", {}).get("face", 1.) >= .55
+                 or {"left_eye","right_eye"} <= current["rig_points"].keys())
+    if not confident and preset in ("inspect", "hand_wave", "pin_hop"):
+        preset = "rest"
+    return {"motion_preset": preset, "blink": not closed and confident,
+            "eye_style": style, "particle": particle, "follow_through": not prop,
+            "motion_strength": 55 if crowded or not confident else (75 if prop else 100),
+            "motion_mode": "natural"}
 
 
 def _ease(x):
@@ -85,7 +197,7 @@ class MotionRig:
     A smooth falloff to zero at the support keeps the pose planted.
     """
 
-    def __init__(self, size, bounds, eyes, settings):
+    def __init__(self, size, bounds, eyes, settings, sprite=None):
         self.size, self.settings = size, settings
         w, h = size
         left, top, right, bottom = bounds
@@ -96,25 +208,61 @@ class MotionRig:
             if left + .24*bw < ex < right - .24*bw and top + .2*bh < ey < top + .64*bh:
                 cx, eye_y = ex, ey
         self.unit = min(bh, 1.4*bw)
+        auto = analyze(sprite, eyes) if sprite is not None else {}
+        manual = settings.get("rig_points", {})
+        points = {**auto.get("points", {}), **manual}
+
+        def point(key, default):
+            if key not in points:
+                return default
+            a, b = points[key]
+            return a*w, b*h
+
+        face_x, face_y = point("face", (cx, eye_y))
+        if "face" in manual and "neck" not in manual:
+            cx, neck = face_x, face_y+.2*bh
+        else:
+            cx, neck = point("neck", (cx, eye_y+.21*bh))
+        base_x, base_y = point("base", (cx, bottom-1))
+        self.base_row = max(0, bottom - 2)
         self.yy, self.xx = np.mgrid[:h, :w].astype(np.float32)
-        grid = 33
-        y, x = np.mgrid[:grid, :grid].astype(np.float32)
-        # Sample cell centers so bilinear enlargement maps zero displacement to identity.
-        x = (x + .5) * (w / grid) - .5
-        y = (y + .5) * (h / grid) - .5
-        u, v = (x - cx) / bw, (y - top) / bh
-        self.x, self.y = x - cx, y - (eye_y + .21*bh)
-        self.head = 1 - _ease((self.y / bh + .12) / .27)
-        self.body = 1 - _ease((v - .38) / .6)
+        grid = max(2, min(33, w+1, h+1))
+        self.gx = np.rint(np.linspace(0,w,grid)).astype(int)
+        self.gy = np.rint(np.linspace(0,h,grid)).astype(int)
+        x, y = np.meshgrid(self.gx.astype(np.float32), self.gy.astype(np.float32))
+        self.grid = np.stack((x, y), axis=-1)
+        self.boxes = [(int(x0),int(y0),int(x1),int(y1))
+                      for y0,y1 in zip(self.gy,self.gy[1:])
+                      for x0,x1 in zip(self.gx,self.gx[1:])]
+        u, v = (x - face_x) / bw, (y - top) / bh
+        self.x, self.y = x - cx, y - neck
+        self.head = 1 - _ease((self.y / bh + .07) / .22)
+        self.body = 1 - _ease((v - .4) / .55)
         self.crown = (1 - _ease((v - .045) / .18)) * self.head
         self.sides = _ease((np.abs(u) - .21) / .23) * _ease((v - .36) / .32)
-        self.torso = np.exp(-((v - .71) / .16)**2) * (1 - self.head)
-        self.hand = np.exp(-((u + .13) / .21)**2 - ((v - .76) / .13)**2) * (1 - self.head)
-        self.support = 1 - _ease((v - .77) / .18)
-        self.edge = _ease(np.minimum.reduce([x, w-1-x, y, h-1-y]) / max(1., .06*self.unit))
-        self.base_row = max(0, bottom - 2)
+        self.hem = np.exp(-((v-.84)/.10)**2) * _ease(np.abs(u)/.28)
 
-    def field(self, phase):
+        def zone(key, du, dv, ru, rv):
+            qx, qy = point(key, (face_x+du*bw, top+dv*bh))
+            return np.exp(-((x-qx)/(ru*bw))**2-((y-qy)/(rv*bh))**2)
+
+        self.torso = zone("center",0,.71,.45,.2)*(1-self.head)
+        self.shoulders = np.maximum(zone("left_shoulder",-.22,.64,.19,.12),
+                                    zone("right_shoulder",.22,.64,.19,.12))
+        self.hand = zone("left_hand",-.13,.76,.18,.13)
+        self.right_hand = zone("right_hand",.13,.76,.18,.13)
+        self.face = 1 - _ease((np.hypot((x-face_x)/bw, (y-face_y)/bh)-.16)/.17)
+        self.head = np.maximum(self.head, self.face)
+        self.sides *= 1-self.face
+        self.support = 1 - _ease((v - .77) / .17)
+        if "base" in manual:
+            self.support *= _ease((np.hypot(x-base_x,y-base_y)/self.unit-.045)/.17)
+        self.edge = _ease(np.minimum.reduce([x, w-x, y, h-y]) / max(1., .07*self.unit))
+        self.brush = painted_regions(settings.get("rig_masks", {}), grid)
+        self.reliability = 1. if manual or len(eyes)==2 else .76
+        self.diagnostics = {"minimum_scale": 1., "landmarks": auto.get("confidence", {})}
+
+    def _offset(self, phase):
         """Inverse map with smooth periodic drives and a delayed side response."""
         s, c = math.sin(phase), math.cos(phase)
         fast, double = math.sin(2*phase), math.cos(2*phase)
@@ -175,33 +323,111 @@ class MotionRig:
             sway, tilt, lift = .026*s, 3.8*math.sin(phase-.32), -.009*double
         elif mode == "tuft":
             lift, tilt = .012*s, 1.1*s
+        elif mode == "deep_breath":
+            lung = (.5-.5*c)**1.5
+            lift, tilt, stretch = .028*lung, 0., .036*lung
+        elif mode == "peek_side":
+            peek = (.5-.5*c)**2
+            sway, tilt, lift = .045*peek, 4*peek, -.007*s
+        elif mode == "look_around":
+            sway, tilt = .021*math.tanh(2*s), -2.6*math.tanh(2*math.sin(phase-.5))
+        elif mode == "shy":
+            lift, sway, tilt = -.014*(1-c), -.011*(1-c), -1.2*(1-double)
+        elif mode == "shrug":
+            lift, tilt = -.007*(1-c), 0.
+        elif mode == "proud":
+            lift, stretch, tilt = .018*(1-c), .032*s, 1.2*(1-c)
+        elif mode == "slump":
+            lift, stretch, zoom = -.016*(1-c), -.024*(1-c), -.006*(1-c)
+        elif mode == "inspect":
+            zoom, sway, tilt = .015*(1-c), .015*fast, -1.8*s
+        elif mode == "hoist":
+            lift, tilt, arm_y = .022*(1-c)-.018*s*s, -s, -.024*(1-c)
+        elif mode == "hand_wave":
+            arm_x, arm_y, tilt = .04*math.sin(3*phase), -.02*(1-c), -1.2*s
+        elif mode == "clap":
+            arm_x, arm_y, lift = .036*(1-double), -.015*(1-c), .007*double
+        elif mode == "stomp":
+            lift, sway, tilt = -.044*(.5-.5*c)**6+.018*s*s, .009*fast, 1.5*s
+        elif mode == "turn_page":
+            arm_x, arm_y, sway = -.033*(1-c), -.018*(1-double), -.014*s
+        elif mode == "recoil":
+            hit = (.5-.5*c)**4
+            zoom, lift, sway, tilt = -.03*hit, .034*hit, -.022*hit, -3*hit
         elif mode == "still":
-            return self.xx, self.yy
+            return np.zeros_like(self.x), np.zeros_like(self.y)
 
         angle = math.radians(-tilt)
         ca, sa = math.cos(angle), math.sin(angle)
         # Rigid head, smaller chest response, opposite stretch across the torso.
         dx = ((ca-1-zoom)*self.x - sa*self.y) * self.head
         dy = (sa*self.x + (ca-1-zoom)*self.y) * self.head
-        dx -= self.unit*(sway*self.body + arm_x*self.hand)
-        dy += self.unit*(lift*self.body - arm_y*self.hand)
+        dx -= self.unit*sway*self.body
+        dy += self.unit*lift*self.body
         dx += self.x*(.65*lift - stretch)*self.torso
+        right = -1 if mode == "clap" else int(mode == "hoist")
+        free = 1-self.face
+        dx -= self.unit*arm_x*(self.hand + right*self.right_hand)*free
+        dy -= self.unit*arm_y*(self.hand + abs(right)*self.right_hand)*free
+        shoulder = (.034 if mode == "shrug" else -.014 if mode == "slump" else .003)
+        dy += self.unit*shoulder*(1-c)*self.shoulders*free
         if mode == "tuft":
-            # Delayed secondary motion fades out above the eyes.
-            dx -= self.unit*.025*math.sin(phase-.85)*self.crown
-            dy += self.unit*.014*math.sin(2*phase-1.2)*self.crown
+            dx -= self.unit*.025*math.sin(phase-.85)*self.crown*free
+            dy += self.unit*.014*math.sin(2*phase-1.2)*self.crown*free
         if self.settings["follow_through"]:
-            lag = math.sin(phase - .68) - s
-            if mode in ("busy_wiggle", "no_shake"):
-                lag = math.sin(2*phase - 1.2) - fast
-            dx -= self.unit * (.005 if mode in ("rest", "wind_wave", "vertical_stretch") else .013) * lag * self.sides
-        strength = self.settings["motion_strength"] / 100
-        weight = self.support * self.edge * strength
+            # Steady-state response to harmonic forcing of a damped spring.
+            # The closed form avoids startup transients at the loop seam.
+            harmonic = 2 if mode in ("busy_wiggle","no_shake") else 1
+            ratio = harmonic*.54
+            damping = .72
+            lag = math.atan2(2*damping*ratio, 1-ratio*ratio)
+            response = math.sin(harmonic*phase-lag)/math.hypot(1-ratio*ratio,2*damping*ratio)
+            length = .005 if mode in ("rest", "wind_wave", "vertical_stretch") else .013
+            hair = np.maximum(self.sides, self.brush.get("hair", 0.))
+            dx -= self.unit*length*(response-math.sin(harmonic*phase))*hair
+            dx -= self.unit*.008*math.sin(phase-lag-.4)*self.hem
 
+        dx -= .013*self.unit*fast*self.brush.get("move",0.)
+        strength = self.settings["motion_strength"] / 100
+        strength *= {"quiet": .54, "lively": 1.23, "expressive": 1.48}.get(
+            self.settings.get("motion_mode"), 1.)
+        strength *= self.reliability
+        # Props and protected patches follow a single translation across the mask.
+        # A fixed patch overrides every other role, including hand-painted movement.
+        for role in ("prop", "protect"):
+            if role in self.brush:
+                mask = self.brush[role]
+                for delta in (dx, dy):
+                    rigid = np.sum(delta*mask)/max(.001, float(mask.sum()))
+                    delta += (rigid-delta)*mask
+        weight = self.support*self.edge*strength*(1-self.brush.get("fixed",0.))
+        dx,dy = dx*weight,dy*weight
+        # A displacement with Lipschitz norm < 1 cannot fold the mesh.
+        # Each bilinear cell derivative is bounded by its two edge derivatives.
+        # A tighter .48 cap limits local stretch even under contradictory strokes.
+        peak = 0.
+        for axis, step in ((0,np.diff(self.gy)[:,None]),(1,np.diff(self.gx))):
+            slope = np.hypot(np.diff(dx,axis=axis), np.diff(dy,axis=axis))/step
+            peak += float(slope.max())**2
+        gain = .48/max(.48, math.sqrt(peak))
+        self.diagnostics["minimum_scale"] = min(self.diagnostics["minimum_scale"],gain)
+        return dx*gain,dy*gain
+
+    def field(self, phase):
+        """Dense inverse map for diagnostics, corresponding to the mesh nodes."""
+        dx,dy = self._offset(phase)
         def expand(offset):
-            delta = np.asarray(Image.fromarray((weight*offset).astype(np.float32)).resize(
+            delta = np.asarray(Image.fromarray(offset.astype(np.float32)).resize(
                 self.size, Image.Resampling.BILINEAR)).copy()
             delta[self.base_row:] = 0
             return delta
-
         return self.xx + expand(dx), self.yy + expand(dy)
+
+    def warp(self, sprite, phase):
+        """Pillow samples contiguous quadrilaterals in premultiplied alpha."""
+        dx, dy = self._offset(phase)
+        nodes = self.grid + np.stack((dx,dy),axis=-1)
+        corners = np.concatenate((nodes[:-1,:-1], nodes[1:,:-1],
+                                  nodes[1:,1:], nodes[:-1,1:]),axis=-1)
+        mesh = list(zip(self.boxes, corners.reshape(-1,8).tolist()))
+        return sprite.transform(self.size, Image.Transform.MESH, mesh, Image.Resampling.BILINEAR)

@@ -31,7 +31,7 @@ These packages are **not** installed in core installs and **not** bundled in the
 
 ## 3. Windows Portable Edition Runtime Components
 
-When distributing the standalone Windows Portable Edition (`Cursor-Studio-v1.0.0rc9-Windows-x64.zip`), the `runtime/` directory also bundles:
+The local Windows candidate (`Cursor-Studio-v1.0.0rc10-Windows-x64.zip`) uses the following runtime components. Versions describe this build environment and can differ in a rebuild.
 
 | Component | Version (Bundled in Portable Edition) | License | Upstream Project | Role |
 |---|---|---|---|---|

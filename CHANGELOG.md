@@ -2,6 +2,16 @@
 
 All notable changes to Cursor Studio are documented in this file.
 
+## [1.0.0rc10] — Local release candidate
+
+- MotionRig v5 estimates landmarks from each sprite. It offers 40 movements plus a still-body option, five motion modes, separate eye controls and 25 decorative effects. New motions include a shoulder shrug, a wrist wave and a page gesture. Extra artwork is needed to reveal hidden details.
+- The editor supports manual landmarks, region brushes, playback controls and undo/redo. Review suggested settings across the 17 states or exclude selected states from batch changes.
+- Adjust the pointer and character layout, inspect the C-size preview and rebuild after layout changes.
+- Preview background cleanup and cutting guides. Additional sheet layouts support 4 + 4 + 4 + 3, 12 + 3 and a single 17-pose sheet with a closed-eye reference. Pose and color comparisons can suggest targeted redraws.
+- My projects adds search, sorting, favorites, source backups and copying. A separate offline gallery supports stepping through the animation without starting a server.
+- The five original samples now include Ink Finch and Bit Bunny. Their source art and rendered examples are included under the project license.
+- **Upgrade** — Keep a copy of the original workspace. Rebuild and review outdated static and animated previews before exporting. See [the upgrade guide](docs/WORKFLOW.md#upgrade). Windows install/restore and Mousecape playback still await physical device testing.
+
 ## [1.0.0rc9] — Local release candidate
 
 - MotionRig v4 adds five reactions, four eye expressions and seven comic effects. Eye marks take priority over automatic detection.

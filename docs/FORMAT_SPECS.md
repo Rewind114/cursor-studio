@@ -49,7 +49,7 @@ Standard Windows 10/11 mouse pointer scheme order (comma-separated in `HKCU\Cont
 
 ## 4. macOS Mousecape `.cape` Binary Plist Specification
 - Encoded as Apple `bplist00` (`plistlib.FMT_BINARY`) for automatic byte-buffer deduplication across shared cursor IDs.
-- Logical point canvas: `PointsWide = 32.0`, `PointsHigh = 32.0`; `HotSpotX = hs256 / 8.0`, `HotSpotY = hs256 / 8.0`.
+- The logical canvas measures 32 × 32 points. The exporter divides both hotspot coordinates from the 320 px master by 10 and rounds to four decimal places.
 - Maps 15 of the 17 Windows states (`Pin` and `Person` have no native macOS equivalents) to **44 Apple cursor IDs**.
 - Embeds **5 HiDPI PNG tiers**: `32, 64, 160, 256, 320` px. Animated cursors stack `FrameCount` frames vertically (`W × (W * FrameCount)`), with `FrameDuration = 1.0 / fps`.
 

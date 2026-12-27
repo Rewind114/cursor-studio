@@ -15,7 +15,10 @@ The following assets included in the open-source repository were created procedu
   - **Sunny Fox** (`src/cursor_studio/data/examples/demo_mascot/mascot_ref.png`)
   - **PixelBot** (`src/cursor_studio/data/examples/demo_robo/robo_ref.png`)
   - **Misty Leaf** (`src/cursor_studio/data/examples/demo_sprite/sprite_ref.png`)
-- Showcase renders generated directly by Cursor Studio from those three original mascots (`docs/assets/banner.png`, `demo.gif`, `before-after.png`, `cursor-showcase.png`, `sticker-showcase.png`, `size-comparison.png`, `background-comparison.png`) and Workbench UI screenshots (`docs/assets/screenshots/*.png`).
+  - **Ink Finch** (`src/cursor_studio/data/examples/demo_ink/ink_ref.png`), a bird drawn with tapered strokes, seeded wash and grain
+  - **Bit Bunny** (`src/cursor_studio/data/examples/demo_pixel/pixel_ref.png`), a hand-plotted 32 × 32 sprite enlarged with nearest-neighbor sampling
+- Mirrored samples in `examples/`, previews in `src/cursor_studio/web/static/demo_*.gif`, and cursor files in the Demo Themes archive.
+- Showcase renders generated directly by Cursor Studio from these mascots (`docs/assets/banner.png`, `demo.gif`, `before-after.png`, `cursor-showcase.png`, `sticker-showcase.png`, `size-comparison.png`, `background-comparison.png`) and Workbench UI screenshots (`docs/assets/screenshots/*.png`).
 
 These built-in original assets are distributed under the same **MIT License** as the project.
 

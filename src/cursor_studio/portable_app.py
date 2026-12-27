@@ -137,6 +137,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         web_ok = all((get_web_static_dir() / name).is_file() for name in (
             "index.html", "studio.css", "studio.js", "i18n.js", "favicon.svg",
             "locales/en-US.json", "locales/zh-CN.json", "demo_mascot.gif", "demo_sprite.gif", "demo_robo.gif",
+            "demo_ink.gif", "demo_pixel.gif", "library.js", "library.css", "materials.js",
+            "materials.css", "animation-editor.js",
         ))
         report = {
             "version": __version__,

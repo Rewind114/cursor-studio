@@ -54,11 +54,13 @@ def _clear_green_pockets(arr, cell_area):
 
 
 def remove_background(img: Image.Image, outline_rgb: Tuple[int, int, int] = (29, 32, 56),
-                      *, clean_green=False, cells=1) -> Image.Image:
+                      *, clean_green=False, cells=1, cleanup="standard") -> Image.Image:
     """
-    Remove solid chroma-key (magenta #FF00FF, green #00FF00, cyan #00FFFF) or solid neutral
+    Remove solid chroma-key (magenta, green, blue or cyan) or solid neutral
     backgrounds with anti-aliased edge despill while keeping transparent PNGs intact.
     """
+    if cleanup not in ("gentle", "standard", "strong"):
+        raise ValueError("Unknown background cleanup mode")
     rgba = img.convert("RGBA")
     arr = np.array(rgba)
     h, w, _ = arr.shape
@@ -67,7 +69,8 @@ def remove_background(img: Image.Image, outline_rgb: Tuple[int, int, int] = (29,
     border_alpha = np.concatenate([arr[0, :, 3], arr[-1, :, 3], arr[:, 0, 3], arr[:, -1, 3]])
     if float(np.mean(border_alpha < 30)) > 0.70:
         out = arr.copy()
-        out[out[:, :, 3] < 8, :] = 0
+        cutoff = {"gentle": 1, "standard": 8, "strong": 18}[cleanup]
+        out[out[:, :, 3] < cutoff, :] = 0
         if clean_green:
             _clear_green_pockets(out, w*h/cells)
         return Image.fromarray(out)
@@ -81,7 +84,12 @@ def remove_background(img: Image.Image, outline_rgb: Tuple[int, int, int] = (29,
     is_green = (bg_rgb[1] > 170 and bg_rgb[0] < 105 and bg_rgb[2] < 105)
     is_cyan = (bg_rgb[1] > 170 and bg_rgb[2] > 170 and bg_rgb[0] < 105)
 
-    if is_magenta:
+    is_blue = bg_rgb[2] > 170 and bg_rgb[0] < 105 and bg_rgb[1] < 105
+
+    if is_blue:
+        excess = rgb[:, :, 2] - np.maximum(rgb[:, :, 0], rgb[:, :, 1])
+        bg_candidate = (dist < 82.0) | ((dist < 118.0) & (excess > 60.0))
+    elif is_magenta:
         excess = np.minimum(rgb[:, :, 0], rgb[:, :, 2]) - rgb[:, :, 1]
         bg_candidate = (dist < 92.0) | ((dist < 135.0) & (excess > 52.0))
     elif is_green:
@@ -94,6 +102,11 @@ def remove_background(img: Image.Image, outline_rgb: Tuple[int, int, int] = (29,
         excess = np.zeros((h, w), dtype=np.float32)
         bg_candidate = dist < 34.0
 
+    chromatic = is_blue or is_magenta or is_green or is_cyan
+    if cleanup == "gentle":
+        bg_candidate = dist < (54 if chromatic else 20)
+    elif cleanup == "strong":
+        bg_candidate |= dist < (116 if chromatic else 50)
     # Flood-fill from all 4 image edges
     visited = np.zeros((h, w), dtype=bool)
     q = deque()
@@ -120,8 +133,10 @@ def remove_background(img: Image.Image, outline_rgb: Tuple[int, int, int] = (29,
         _clear_green_pockets(arr, w*h/cells)
         visited |= arr[:, :, 3] == 0
     bg_mask = visited.copy()
-    if is_magenta or is_green or is_cyan:
-        bg_mask |= ((dist < 115.0) & (excess > 48.0)) | (excess > 68.0)
+    if chromatic and cleanup != "gentle":
+        # Reserve colors distant from the key, e.g. indigo fabric on blue.
+        limit = 146 if cleanup == "strong" else 115
+        bg_mask |= (dist < limit) & (excess > 48.0)
 
     fg_mask = ~bg_mask
     bg_d1 = _dilate1(bg_mask)
@@ -134,14 +149,17 @@ def remove_background(img: Image.Image, outline_rgb: Tuple[int, int, int] = (29,
     out_rgb = rgb.copy()
     outline_target = np.array(outline_rgb, dtype=np.float32)
 
-    if is_magenta or is_green or is_cyan:
-        ys, xs = np.where(edge3)
+    if chromatic:
+        ys, xs = np.where(edge1 if cleanup == "gentle" else edge3)
         for y, x in zip(ys, xs):
             r, g, b = rgb[y, x]
             ex = float(excess[y, x])
             d = float(dist[y, x])
+            if d > {"gentle": 135., "standard": 195., "strong": 225.}[cleanup]:
+                continue
             if edge1[y, x]:
-                a_d = np.clip((d - 95.0) / 85.0, 0.0, 1.0)
+                key_start = {"gentle": 52., "standard": 95., "strong": 112.}[cleanup]
+                a_d = np.clip((d - key_start) / 85.0, 0.0, 1.0)
                 a_e = np.clip((55.0 - ex) / 48.0, 0.0, 1.0)
                 a = min(a_d, a_e) if ex > 10.0 else a_d
                 if a < 0.08:
@@ -169,6 +187,8 @@ def remove_background(img: Image.Image, outline_rgb: Tuple[int, int, int] = (29,
                         c[2] = max(0.0, c[2] - ex * 0.85)
                     elif is_green:
                         c[1] = max(0.0, c[1] - ex * 0.85)
+                    elif is_blue:
+                        c[2] = max(0.0, c[2] - ex * 0.85)
                     elif is_cyan:
                         c[1] = max(0.0, c[1] - ex * 0.85)
                         c[2] = max(0.0, c[2] - ex * 0.85)
@@ -177,12 +197,16 @@ def remove_background(img: Image.Image, outline_rgb: Tuple[int, int, int] = (29,
         # Soft 1px feather on neutral solid backgrounds
         ys, xs = np.where(edge1)
         for y, x in zip(ys, xs):
-            a = float(np.clip((dist[y, x] - 28.0) / 40.0, 0.0, 1.0))
+            start = {"gentle": 18., "standard": 28., "strong": 45.}[cleanup]
+            a = float(np.clip((dist[y, x] - start) / 40.0, 0.0, 1.0))
             alpha[y, x] = a * 255.0
+            if 0 < a < 1 and cleanup != "gentle":
+                # Undo a light or dark matte on antialiased edges.
+                out_rgb[y,x] = np.clip((rgb[y,x] - (1-a)*bg_rgb)/max(a, .15), 0, 255)
 
     clean = np.zeros((h, w, 4), dtype=np.uint8)
     clean[:, :, :3] = np.clip(out_rgb, 0, 255).astype(np.uint8)
-    clean[:, :, 3] = np.clip(alpha, 0, 255).astype(np.uint8)
+    clean[:, :, 3] = np.minimum(alpha, arr[:, :, 3]).astype(np.uint8)
     clean[clean[:, :, 3] == 0, :3] = 0
     return Image.fromarray(clean)
 
@@ -211,10 +235,11 @@ def extract_single_sprite(
     target_size: int = 512,
     outline_rgb: Tuple[int, int, int] = (29, 32, 56),
     clean_green: bool = False,
+    cleanup: str = "standard",
 ) -> Image.Image:
     with Image.open(image_path) as _src:
         im = _src.convert("RGBA")
-    clean = remove_background(im, outline_rgb=outline_rgb, clean_green=clean_green)
+    clean = remove_background(im, outline_rgb=outline_rgb, clean_green=clean_green, cleanup=cleanup)
     return normalize_sprite(clean, target_size=target_size)
 
 
@@ -226,6 +251,8 @@ def extract_sprite_sheet(
     target_size: int = 512,
     outline_rgb: Tuple[int, int, int] = (29, 32, 56),
     clean_green: bool = False,
+    cleanup: str = "standard",
+    cuts=None,
 ) -> List[Image.Image]:
     """
     Extract sprites cleanly from a `rows x cols` flat-background sprite sheet.
@@ -233,9 +260,24 @@ def extract_sprite_sheet(
     and detached small props (drops, wind swirls, sparkles) stay attached to their owner.
     """
     n_exp = expected_count if expected_count is not None else rows * cols
+    if min(rows, cols, n_exp) < 1 or n_exp > rows * cols:
+        raise ValueError("Expected sprite count does not fit the grid")
     with Image.open(sheet_path) as _src:
         im = _src.convert("RGBA")
-    clean_img = remove_background(im, outline_rgb=outline_rgb, clean_green=clean_green, cells=rows*cols)
+    clean_img = remove_background(im, outline_rgb=outline_rgb, clean_green=clean_green, cells=rows*cols, cleanup=cleanup)
+    if cuts is not None:
+        from cursor_studio.core.materials import grid_boxes, grid_risks
+        alpha = np.asarray(clean_img.getchannel("A"))
+        boxes, _ = grid_boxes(alpha, cols, rows, cuts)
+        if grid_risks(alpha, boxes)["split"]:
+            raise ValueError("A guide cuts through the foreground")
+        result = []
+        for box in boxes[:n_exp]:
+            crop = clean_img.crop(box)
+            if not crop.getbbox():
+                raise ValueError("A selected cell is empty")
+            result.append(normalize_sprite(crop, target_size=target_size))
+        return result
     clean_rgba = np.array(clean_img)
     h, w, _ = clean_rgba.shape
 

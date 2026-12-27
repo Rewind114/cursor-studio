@@ -46,6 +46,10 @@ python -m build
 python scripts/build_portable.py --output-dir dist/portable_test
 ```
 
+Run `python scripts/generate_brand_assets.py` from a clean source checkout to regenerate the five MIT examples, comparison figures, animated thumbnails and the local Demo Themes archive under `dist/rc10/`. This operation replaces generated brand files and can take several minutes. Simulated approvals are restricted to temporary synthetic samples. Never feed private artwork or an existing workspace to a fixture.
+
+For local motion checks, use `python scripts/check_motion_quality.py --output qa_motion_sample` with an unused output directory and the editable package installed. Keep test output outside distributed files. When checking a built wheel, use a fresh environment from outside the source checkout and inspect `cursor_studio.__file__` before running tests.
+
 ## Repository Architecture
 
 ```text
@@ -76,7 +80,7 @@ cursor-studio/
 5. Scrub secrets via `sanitize_secret_text()` in all errors, register the class in `providers/__init__.py`, and add offline mocked tests (never call live paid APIs in tests!).
 
 ### Adding an Animation Preset or Particle
-1. Add the motion branch in `animate_sprite_frames()` or particle renderer in `render_particles()` inside `src/cursor_studio/core/live2d_animator.py`.
+1. Add motion presets and localized labels in `core/motion.py`. Implement the deformation in `MotionRig` and particle rendering in `core/live2d_animator.py`. Exercise both the default and manually marked paths.
 2. Ensure seamless periodic looping at `t = 0` and `t = 1` (zero jump between last and first frame).
 3. If existing states' rendered output changes, bump `ANIMATION_ENGINE_VERSION` in `core/live2d_animator.py` so stale Gate 4 approvals and dynamic caches invalidate cleanly.
 4. Add bilingual labels to both `src/cursor_studio/web/static/locales/zh-CN.json` and `en-US.json`.

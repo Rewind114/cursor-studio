@@ -21,9 +21,16 @@ Cursor Studio is designed from the ground up with an **offline-first, local-only
   - When you explicitly confirm installing a Windows cursor theme (via CLI, Web Workbench, or a theme pack's `Install.bat`), Cursor Studio saves a backup of your previous Windows cursor registry values to `%LOCALAPPDATA%\CursorStudio\backup_previous_cursors.json` (overrideable via `CURSOR_STUDIO_STATE_DIR`).
   - This backup file contains only your Windows cursor scheme names and cursor file paths so that `Restore.bat` or `cursor-studio restore --confirm-system` can revert your cursors reliably.
 
+### Copies, backups and sharing
+
+- **My projects** shows local thumbnails and project information. Your browser stores favorites and appearance preferences locally. It can also hold unsaved animation drafts during a browser session. Clearing browser data may remove these preferences and drafts.
+- A **source backup** includes a PNG copy of the reference image, available working images, project title, notes, poses, palette, eye marks, motion and layout settings. Copies and imported backups create new projects for review. Keep source backups private and retain your original folder for a complete archive.
+- **Offline galleries** include the display title and rendered images. A **task pack** can contain reference images, prompts and pose artwork. Inspect the contents and confirm sharing rights before sending either file to anyone.
+- Deleting a project does not remove separately downloaded ZIP files, imported copies or browser-stored preferences.
+
 ## 3. When Network Connections Occur
 
-Cursor Studio ONLY initiates outbound network connections if you **explicitly configure and invoke** one of the optional adapters under Advanced Settings / CLI:
+The workbench uses local browser requests. External image generation requires configuring and invoking an optional CLI adapter.
 
 | Adapter | Default State | Connects to Network? | Uploads Your Images? | Required Explicit Authorization |
 |---|---|---|---|---|

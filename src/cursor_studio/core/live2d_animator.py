@@ -12,13 +12,13 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from cursor_studio.core.palette import hex_to_rgba
-from cursor_studio.core.motion import MotionRig, motion_settings
+from cursor_studio.core.motion import MotionRig, PARTICLE_LABELS, motion_settings
 
 # Authoritative rendering algorithm version shared across animation preview,
 # animation cache, Gate 4 revision fingerprints, packaging cache, and verifier.
 # Bump ONLY when rendered frames actually change (never bind blindly to package version).
-ANIMATION_ENGINE_VERSION = "v4"
-EYE_DETECTOR_VERSION = "v3"
+ANIMATION_ENGINE_VERSION = "v5"
+EYE_DETECTOR_VERSION = "v4"
 
 
 def _detect_eyes_face_enclosed(
@@ -100,7 +100,8 @@ def _detect_eyes_face_enclosed(
     )
     skin_lum = float(np.median(lum[face_mask]))
     dark_thresh = min(160.0, skin_lum - 38.0)
-    cand = in_face & (~face_mask) & (a > 200) & ((lum < dark_thresh) | (sat > 0.36))
+    cool_iris = (b-r > 17) & (b-g > 5) & (lum < skin_lum-10)
+    cand = in_face & (~face_mask) & (a > 200) & ((lum < dark_thresh) | (sat > 0.36) | cool_iris)
 
     vis2 = np.zeros((H, W), dtype=bool)
     blobs = []
@@ -246,6 +247,34 @@ def _small_eye_pair(arr, bx, by, bw, bh):
     return [(float(x0+x[k]), float(y0+y[k]), radius, radius*.86) for k in (i[best], j[best])]
 
 
+def _credible_pair(pair, arr, bounds):
+    """Reject unilateral accessories, thin closed lids and separated silhouettes."""
+    if len(pair) != 2:
+        return False
+    l, t, r, b = bounds
+    (x0,y0,rx0,ry0), (x1,y1,rx1,ry1) = pair
+    if x1-x0 < 1.75*max(rx0,rx1) or abs(y0-y1) > .42*(x1-x0):
+        return False
+    if not l+.15*(r-l) < x0 < x1 < r-.15*(r-l):
+        return False
+    yy = np.linspace(y0,y1,11).round().astype(int)
+    xx = np.linspace(x0,x1,11).round().astype(int)
+    if np.mean(arr[yy,xx,3] > 155) < .82:
+        return False
+    signatures = []
+    for x,y,rx,ry in pair:
+        patch = arr[max(0,int(y-ry)):int(y+ry)+1,max(0,int(x-rx)):int(x+rx)+1]
+        if patch.size == 0 or np.mean(patch[:,:,3]>180) < .72:
+            return False
+        # A thin dark stroke on a flat cheek is more likely a closed lid.
+        lum = patch[:,:,:3].mean(axis=-1)
+        if (lum.min() < 155 and lum.max() > 150 and (lum < lum.max()-48).mean() < .28
+                and np.ptp(patch[:,:,:3],axis=-1).max() < 65):
+            return False
+        signatures.append(np.median(patch[:,:,:3],axis=(0,1)))
+    return bool(np.linalg.norm(signatures[0]-signatures[1]) < 145)
+
+
 def detect_eyes_universal(
     sprite: Image.Image,
     eye_hint_rgb: Optional[List[int]] = None,
@@ -265,11 +294,11 @@ def detect_eyes_universal(
 
     # Pass 1: Face-enclosed skin/bright-face interior detection
     face_eyes = _detect_eyes_face_enclosed(arr, bx0, by0, bw, bh, eye_hint_rgb=eye_hint_rgb)
-    if len(face_eyes) == 2:
+    if _credible_pair(face_eyes, arr, bbox):
         return face_eyes
 
     small = _small_eye_pair(arr, bx0, by0, bw, bh)
-    if small:
+    if _credible_pair(small, arr, bbox):
         return small
 
     # Pass 2: General dark/chromatic fallback (for colored/dark-skinned/furred mascots)
@@ -287,7 +316,17 @@ def detect_eyes_universal(
     mn = np.minimum(np.minimum(r, g), b)
     sat = (mx - mn) / np.maximum(mx, 1.0)
 
+    # Flat cel-shading can leave a complete pale iris without a dark rim,
+    # or a saturated robotic face that merges with the iris in a chroma mask.
+    # Use local color contrast only where the surrounding face is nearly uniform.
+    pixels = sub[a > 200, :3]
+    local_face = np.median(pixels, axis=0) if len(pixels) else None
     cand = (a > 200) & ((lum < 115.0) | (sat > 0.36))
+    if local_face is not None:
+        contrast = np.linalg.norm(sub[:,:,:3]-local_face,axis=2)
+        if np.mean((a > 200) & (contrast < 18)) > .52:
+            cand = (a > 200) & (contrast > 47) & (lum < 233)
+
     if eye_hint_rgb and len(eye_hint_rgb) == 3:
         hr, hg, hb = float(eye_hint_rgb[0]), float(eye_hint_rgb[1]), float(eye_hint_rgb[2])
         hint_lum = 0.299 * hr + 0.587 * hg + 0.114 * hb
@@ -359,7 +398,8 @@ def detect_eyes_universal(
 
     if not best_pair:
         return []
-    return [(e[1], e[2], e[3], e[4]) for e in best_pair]
+    pair = [(e[1], e[2], e[3], e[4]) for e in best_pair]
+    return pair if _credible_pair(pair, arr, bbox) else []
 
 
 def composite_blink_reference(
@@ -423,6 +463,7 @@ def apply_eye_blink(
     outline_rgba: Tuple[int, int, int, int] = (29, 32, 56, 255),
     smile_curve: float = 1.0,
     wink: bool = False,
+    wink_right: bool = False,
 ) -> Image.Image:
     if blink_amount <= 0.02 or len(eyes) < 2:
         return sprite
@@ -434,12 +475,15 @@ def apply_eye_blink(
     e1, e2 = eyes[0], eyes[1]
     face_ang = math.atan2(e2[1] - e1[1], e2[0] - e1[0])
 
-    for ex, ey, rx, ry in (eyes[:1] if wink else eyes):
+    for ex, ey, rx, ry in (eyes[1:] if wink_right else eyes[:1] if wink else eyes):
         sy = min(H - 2, int(round(ey + ry + 5.0)))
         sx = int(round(ex))
         patch = arr[max(0, sy - 3) : min(H, sy + 4), max(0, sx - 5) : min(W, sx + 6)]
         bright = patch[(patch[:, :, 3] > 200) & (0.299 * patch[:, :, 0] + 0.587 * patch[:, :, 1] + 0.114 * patch[:, :, 2] > 160)]
-        skin_rgb = np.median(bright[:, :3], axis=0) if len(bright) >= 3 else np.array([252.0, 232.0, 218.0], dtype=np.float32)
+        opaque = patch[patch[:,:,3] > 180]
+        if len(opaque) < 3:
+            continue
+        skin_rgb = np.median((bright if len(bright) >= len(opaque)/2 else opaque)[:,:3], axis=0)
 
         ca, sa = math.cos(-face_ang), math.sin(-face_ang)
         lx = (xx - ex) * ca - (yy - ey) * sa
@@ -464,10 +508,10 @@ def apply_eye_blink(
     d2 = ImageDraw.Draw(ov2)
     ca, sa = math.cos(face_ang), math.sin(face_ang)
     sc_w = W / 256.0
-    for ex, ey, rx, ry in (eyes[:1] if wink else eyes):
+    for ex, ey, rx, ry in (eyes[1:] if wink_right else eyes[:1] if wink else eyes):
         lash_y = -ry * 0.62 + ry * 0.95 * blink_amount
         hw = rx * 1.18
-        arch = (2.4 + 2.6 * blink_amount) * smile_curve * sc_w
+        arch = min(.63*ry, (2.4 + 2.6 * blink_amount)*sc_w) * smile_curve
         pts = []
         for k in range(15):
             u = -1.0 + 2.0 * k / 14.0
@@ -480,6 +524,7 @@ def apply_eye_blink(
             d2.line([pts[k], pts[k + 1]], fill=(outline_rgba[0], outline_rgba[1], outline_rgba[2], 245), width=tw)
 
     res.alpha_composite(ov2.resize((W, H), Image.Resampling.LANCZOS), (0, 0))
+    res.putalpha(sprite.convert("RGBA").getchannel("A"))
     return res
 
 
@@ -551,6 +596,88 @@ def _comic_symbol(d, kind, x, y, r, outline, accent):
         stroke([(-.13,.17)], "white", .18)
 
 
+def _accent_animation(d, kind, box, size, t, ink, accent, eyes):
+    """Local vector decorations, supersampled and independent of system fonts."""
+    x0,y0,x1,y1 = box
+    width, height = x1-x0, y1-y0
+    cx = (x0+x1)/2
+    r = min(.083*height, .11*width, .083*size)
+    phase = math.tau*t
+    px = min(size-1.4*r, x1-.04*width)
+    py = max(1.35*r, y0+.15*height-.034*height*math.sin(phase))
+    stroke = max(1, round(.18*r))
+
+    def disk(x,y,sz,fill,outline=None):
+        d.ellipse((x-sz,y-sz,x+sz,y+sz), fill=fill, outline=outline, width=stroke)
+
+    if kind == "anger":
+        for sign in (-1,1):
+            for side in (-1,1):
+                k = r*(1+.14*math.sin(phase*2))
+                ridge = [(px+side*.07*k, py+sign*k),(px+side*.24*k,py+sign*.24*k),
+                         (px+side*k,py+sign*.07*k)]
+                d.line(ridge, ink, stroke*2, joint="curve")
+                d.line(ridge, "#ff6849", stroke, joint="curve")
+    elif kind == "idea":
+        disk(px,py-.2*r,.73*r,"#ffdc52",ink)
+        d.line([(px-.38*r,py+.6*r),(px+.38*r,py+.6*r)],ink,stroke*2)
+        d.line([(px-.2*r,py+.92*r),(px+.2*r,py+.92*r)],ink,stroke)
+        for a in np.linspace(math.pi,math.tau,5):
+            scale = 1.2+.17*math.cos(phase)
+            d.line([(px+r*math.cos(a)*k,py-.18*r+r*math.sin(a)*k)
+                    for k in (.9,scale)],accent,stroke)
+    elif kind == "dizzy":
+        cy = max(.8*r,y0+.045*height)
+        d.ellipse((cx-.35*width,cy-.43*r,cx+.35*width,cy+.43*r),outline=ink,width=max(1,stroke//2))
+        for offset in (0,2.094,4.189):
+            a = phase+offset
+            _draw_sparkle(d,cx+.35*width*math.cos(a),cy+.43*r*math.sin(a),
+                          r*(.5+.19*math.sin(a)),accent)
+    elif kind == "blush":
+        for i,(ex,ey,rx,ry) in enumerate(eyes):
+            x,y = 2*ex+(1 if i else -1)*rx, 2*ey+ry*3.3
+            for j in (-1,0,1):
+                a = int(155+66*math.sin(phase))
+                d.line([(x+rx*j*.65,y),(x+rx*(j*.65+.4),y-ry*.64)],(249,89,118,a),max(1,round(.26*rx)))
+    elif kind in ("speed","alarm"):
+        for j in range(3):
+            if kind == "alarm":
+                start = (px+(j-1)*r*.3,py)
+                end = (px+(j-1)*r,py-r*(1+.23*math.sin(phase*2+j)))
+            else:
+                x = max(1.45*r,x0+.07*width)+.34*r*math.sin(phase+j)
+                y = y0+.6*height+j*.53*r
+                start,end = (x-r,y),(x+r*(1-.22*j),y)
+            d.line([start,end],ink,stroke*2)
+            d.line([start,end],accent,stroke)
+    else:
+        for i in range(5):
+            p = (t + .2*i)%1
+            side = 1 if i%2 else -1
+            x = cx+side*width*(.45+.047*math.sin(math.tau*p+i))
+            y = y0+height*(.2+.61*(1-p if kind=="bubbles" else p))
+            opacity = round(248*math.sin(math.pi*p))
+            sr = r*(.32+.19*math.sin(math.pi*p))
+            x = min(size-sr,max(sr,x))
+            if kind == "bubbles":
+                disk(x,y,sr,(112,205,255,opacity//2),(75,154,240,opacity))
+                disk(x-.22*sr,y-.27*sr,.17*sr,(255,255,255,opacity))
+                continue
+            angle = math.tau*p+i
+            u,v = math.cos(angle)*sr, math.sin(angle)*sr
+            color = {"petals": (250,143,178), "leaves": (91,203,106),
+                     "confetti": (accent[:3],(69,195,240),(245,115,128))[i%3]}[kind]
+            if kind=="confetti":
+                d.line([(x-u,y-v),(x+u,y+v)],(*color,opacity),stroke)
+            else:
+                points = [(x+u,y+v),(x-.66*v,y+.66*u),(x-u,y-v),(x+.66*v,y-.66*u)]
+                d.polygon(points,fill=(*color,opacity),outline=(*ink[:3],opacity))
+                if kind=="leaves":
+                    d.line([points[0],points[2]],(*ink[:3],opacity),max(1,stroke//3))
+                else:
+                    disk(x+.3*u,y+.3*v,.47*sr,(*color,opacity))
+
+
 def render_particles(
     particle_type: str,
     canvas_size: int,
@@ -574,7 +701,9 @@ def render_particles(
     hi = hex_to_rgba(str(palette.get("highlight", "#FFFBF0")))
     outline = hex_to_rgba(str(palette.get("outline", "#1D2038")))
 
-    if particle_type == "tears":
+    if particle_type in PARTICLE_LABELS:
+        _accent_animation(d, particle_type, (bx0,by0,bx1,by1), S, t, outline, accent, eyes)
+    elif particle_type == "tears":
         for ex, ey, rx, ry in eyes:
             r = min(rx, ry)*.9
             _comic_symbol(d, particle_type, 2*ex, 2*(ey+ry)+r*(1.4-.65*math.cos(math.tau*t)), r, outline, accent)
@@ -728,12 +857,26 @@ def resolve_blink_plan(
     if want_blink or override_valid or partial_override:
         auto_256 = detect_eyes_universal(base_256, palette.get("eye_hint_rgb"))
 
+    rig_points = state_spec.get("rig_points", {})
+    if "left_eye" in rig_points or "right_eye" in rig_points:
+        # Explicitly positioned handles take precedence, preserving annotated radii.
+        previous = override_256 if override_valid else auto_256
+        if len(previous) == 2 or {"left_eye", "right_eye"} <= rig_points.keys():
+            pair = []
+            for index, key in enumerate(("left_eye", "right_eye")):
+                prior = previous[index] if len(previous) == 2 else (0, 0, 9, 8)
+                x, y = rig_points.get(key, (prior[0]/256, prior[1]/256))
+                pair.append((x*256, y*256, prior[2], prior[3]))
+            if pair[1][0]-pair[0][0] > 4:
+                override_256 = pair
+                override_valid = True
+
     blink_present = blink_sprite is not None
     blink_comp_256: Optional[Image.Image] = None
     blink_comp_out: Optional[Image.Image] = None
     blink_rejected = False
     if (want_blink and blink_sprite is not None and not override_valid
-            and state_spec.get("eye_style", "blink") == "blink"):
+            and state_spec.get("eye_style", "blink") in ("blink","auto","double")):
         blink_256 = blink_sprite.convert("RGBA")
         if blink_256.size != (256, 256):
             blink_256 = blink_256.resize((256, 256), Image.Resampling.LANCZOS)
@@ -810,17 +953,27 @@ def animate_sprite_frames(
     eyes = plan["effective_eyes"]
     blink_comp = plan["blink_comp"]
     tear_eyes = eyes
-    if particle == "tears" and not eyes:
+    if particle in ("tears", "blush") and not eyes:
         tear_eyes = resolve_blink_plan(base, {**state_spec, "blink": True}, palette,
                                       eye_override=eye_override)["effective_eyes"]
 
     eye_style = settings["eye_style"]
+    effect = state_spec.get("layout", {}).get("effect", 100)
     img_open = base
     if plan["status"] == "blink_sprite" and blink_comp is not None:
         img_shut = blink_comp
         img_half = apply_eye_blink(base, eyes, 0.48, outline_rgba=outline_rgba) if len(eyes) >= 2 else Image.blend(base, blink_comp, 0.5)
     elif plan["status"] in ("override", "auto") and len(eyes) >= 2:
-        if eye_style == "glint":
+        if eye_style == "glance":
+            # Move only the iris interiors. The lids and silhouette stay put.
+            yy, xx = np.mgrid[:H, :W].astype(np.float32)
+            shift = np.zeros_like(xx)
+            for x, y, rx, ry in eyes:
+                radial = ((xx-x)/rx)**2 + ((yy-y)/ry)**2
+                shift += .27*rx*np.clip(1-radial/1.34,0,1)
+            img_shut = warp_rgba_premul(base, xx-shift, yy)
+            img_half = warp_rgba_premul(base, xx+shift, yy)
+        elif eye_style == "glint":
             img_shut = base.copy()
             pen = ImageDraw.Draw(img_shut)
             for x, y, rx, ry in eyes:
@@ -828,13 +981,14 @@ def animate_sprite_frames(
             img_half = Image.blend(base, img_shut, .45)
         else:
             depth = .57 if eye_style == "sleepy" else 1.
-            img_half = apply_eye_blink(base, eyes, depth*.48, outline_rgba, wink=eye_style == "wink")
-            img_shut = apply_eye_blink(base, eyes, depth, outline_rgba, wink=eye_style == "wink")
+            side = {"wink": eye_style == "wink", "wink_right": eye_style == "wink_right"}
+            img_half = apply_eye_blink(base, eyes, depth*.58, outline_rgba, **side)
+            img_shut = apply_eye_blink(base, eyes, depth, outline_rgba, **side)
     else:
         img_half = img_open
         img_shut = img_open
 
-    rig = MotionRig(base.size, bbox, eyes, settings)
+    rig = MotionRig(base.size, bbox, eyes, settings, sprite=base)
     alternate = None
     if b_frame_sprite is not None and settings["use_bframe"]:
         alternate = b_frame_sprite.convert("RGBA").resize(base.size, Image.Resampling.LANCZOS)
@@ -847,25 +1001,45 @@ def animate_sprite_frames(
         blink_center = 2 + int((n_frames - 5) * phase)
     if alternate is not None:
         blink_center = 2 if n_frames >= 20 else (max(1, min(round(n_frames * .87), n_frames - 3)) if n_frames >= 6 else max(0, n_frames // 2))
+    # Fit the complete gesture inside the cycle. Four-frame blinks close quickly
+    # and relax through a shallower lid pose. Tiny loops keep both seam frames open.
+    if 6 <= n_frames < 12 and alternate is None:
+        blink_center = min(blink_center, n_frames-3)
+    schedule = {blink_center-1: img_half, blink_center: img_shut,
+                blink_center+1: img_shut, blink_center+2: Image.blend(img_open, img_half, .7)}
+    if eye_style == "double" and n_frames >= 12 and alternate is None:
+        blink_center = min(n_frames-9, max(2, blink_center-3))
+        schedule = {j+k: frame for j in (blink_center,blink_center+5)
+                    for k,frame in enumerate((img_half,img_shut,img_half),start=-1)}
+    elif eye_style == "auto" and n_frames < 10:
+        schedule = {}
+    if eye_style == "sleepy" and alternate is None and img_shut is not base:
+        lids = [img_open] + [apply_eye_blink(base, eyes, .57*k/5, outline_rgba) for k in range(1,6)]
+    else:
+        lids = None
     frames: List[Image.Image] = []
     for i in range(n_frames):
         t = i / float(n_frames)
         cur_base = img_open
         if alternate is not None and .25 <= t < .75:
             cur_base = alternate
-        elif eye_style == "sleepy" and alternate is None:
+        elif lids is not None:
             depth = (.5 - .5*math.cos(math.tau*t))**2
-            cur_base = Image.blend(base, img_shut, depth)
-        elif i in (blink_center, blink_center + 1):
-            cur_base = img_shut
-        elif i in (blink_center - 1, blink_center + 2):
-            cur_base = img_half
+            cur_base = lids[round(5*depth)]
+        elif eye_style == "glance":
+            shift = math.tanh(1.7*math.sin(math.tau*t))
+            cur_base = Image.blend(base, img_shut if shift > 0 else img_half, abs(shift))
+        elif 0 < i < n_frames-1:
+            cur_base = schedule.get(i, img_open)
 
         if settings["motion_preset"] == "still" or not settings["motion_strength"]:
             warped = cur_base.copy()
         else:
-            warped = warp_rgba_premul(cur_base, *rig.field(2 * math.pi * t))
-        if particle != "none":
-            warped.alpha_composite(render_particles(particle, W, bbox, t, palette, tear_eyes))
+            warped = rig.warp(cur_base, 2 * math.pi * t)
+        if particle != "none" and effect > 0:
+            overlay = render_particles(particle, W, bbox, t, palette, tear_eyes)
+            if effect < 100:
+                overlay.putalpha(overlay.getchannel("A").point(lambda v: v*effect/100))
+            warped.alpha_composite(overlay)
         frames.append(warped)
     return frames

@@ -1,202 +1,89 @@
-<p align="center">
-  <img src="docs/assets/banner.png" alt="Cursor Studio Banner" width="100%" />
-</p>
+[简体中文](README.zh-CN.md) · [Workflow](docs/WORKFLOW.md) · [Windows](docs/INSTALL_WINDOWS.md) · [macOS](docs/INSTALL_MACOS.md) · [FAQ](docs/FAQ.md)
 
-<h1 align="center">Cursor Studio</h1>
+![Cursor Studio](docs/assets/banner.png)
 
-<p align="center">
-  <strong>Turn your favorite character into an animated cursor.</strong><br/>
-  Create personalized 17-state animated cursor themes and transparent sticker packs from a single image.<br/>
-  Offline-first, open-source, and compatible with whatever AI tools you already use.
-</p>
+# Cursor Studio
 
-<p align="center">
-  <a href="README.md"><strong>English</strong></a> ·
-  <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="docs/WORKFLOW.md">Workflow Guide</a> ·
-  <a href="docs/INSTALL_WINDOWS.md">Windows Guide</a> ·
-  <a href="docs/INSTALL_MACOS.md">macOS Guide</a> ·
-  <a href="docs/FAQ.md">FAQ</a>
-</p>
+Make a Windows cursor theme, a Mousecape theme for macOS and a transparent sticker pack from one character image. Try a sleepy blink on the normal cursor, a question mark on Help or a flustered glance on Busy. Adjust one pose without redrawing the rest.
 
-<p align="center">
-  <code>Version: 1.0.0rc9</code> ·
-  <code>Python 3.10 – 3.13</code> ·
-  <code>License: MIT</code> ·
-  <code>Windows (.ani) & macOS (.cape)</code> ·
-  <code>Zero Node.js · Zero API Key</code>
-</p>
+**1.0.0rc10 is a local release candidate.** The default `manual` workflow is free and runs on your CPU. No API key, account, Node.js or dedicated GPU is required. The workbench opens in a browser on your own computer. Your art stays on that computer unless you choose to share it.
 
----
+![Simulated desktop using rendered frames from Sunny Fox](docs/assets/demo.gif)
 
-## Live Preview
+The desktop above is simulated. The animation uses 24 frames rendered by Cursor Studio.
 
-<p align="center">
-  <img src="docs/assets/demo.gif" alt="Simulated Animated Cursor Preview" width="640" />
-  <br/>
-  <sub><em>Simulated desktop canvas preview playing real 24-frame Cursor Studio renders (no OS mouse settings modified during capture).</em></sub>
-</p>
+## Start the workbench
 
-### One Reference Image → Full Theme & Transparent Stickers
+**Windows x64** — Use `Cursor-Studio-v1.0.0rc10-Windows-x64.zip` from the candidate files. Extract the **entire** archive into a new folder. Keep `runtime/` next to `CursorStudio.exe` and double-click the executable. Select **Quit** in the workbench when finished. The portable edition stores projects separately under `%LOCALAPPDATA%\CursorStudio\projects` by default.
 
-<p align="center">
-  <img src="docs/assets/before-after.png" alt="Before and After Showcase" width="100%" />
-</p>
+**Python 3.10 or later** — In an activated virtual environment, install the candidate wheel from the folder containing it, then launch the workbench.
 
-### Complete 17-State Pointer Set & Transparent Stickers
+```bash
+python -m pip install ./cursor_studio-1.0.0rc10-py3-none-any.whl
+python -m cursor_studio ui
+```
 
-<p align="center">
-  <img src="docs/assets/cursor-showcase.png" alt="17-State Cursor Showcase" width="100%" />
-</p>
+From a source checkout, use `python -m pip install .` for the install step. Python needs Pillow and NumPy. A first install may download these packages. See [Contributing](CONTRIBUTING.md) for editable installs and tests.
+
+## Make your first theme
+
+1. Choose or paste a clear character image with an uncluttered background. Pick the single-image workflow and a new project name. You can also start with a built-in demo.
+2. Review the colors and pointer style, then approve the design. Compare Normal and Busy at 48 and 64 pixels. Approve the pilot when the outline and face read clearly.
+3. Check all 17 stills on both light and dark backgrounds. Replace individual pictures as needed. Approve the stills to export a static theme or continue to animation.
+4. Try the motion presets. Pause and step through a blink. Open the character controls to move a landmark or protect a prop. Save and build, then review and approve the animation.
+5. Check the hotspot, the point that registers a click. Start with size **C**, select your platform and build the download. Downloading or previewing leaves the system cursor unchanged.
+
+![Local workbench with built-in demos](docs/assets/screenshots/workbench-home.png)
 
 <details>
-<summary>View 17-state stickers, A–E size ratio presets, and light/dark backdrop comparison</summary>
+<summary>See the animation editor and export preview</summary>
 
-<p align="center">
-  <img src="docs/assets/sticker-showcase.png" alt="17-State Transparent Sticker Showcase" width="100%" />
-</p>
-<p align="center">
-  <img src="docs/assets/size-comparison.png" alt="A-E Ratio Comparison" width="100%" />
-</p>
-<p align="center">
-  <img src="docs/assets/background-comparison.png" alt="Light and Dark Background Comparison" width="100%" />
-</p>
+![Character and eye controls](docs/assets/screenshots/workbench-eye-editor.png)
+![Hotspot preview and downloads](docs/assets/screenshots/workbench-export.png)
 
 </details>
 
----
+## Choose your source art
 
-## Core Philosophy: Use Whatever AI You Already Have
+| Starting point | What to expect |
+|---|---|
+| One image | Local cutout, small pose variations and looping motion. Use extra artwork for a newly visible hand or a turning page. |
+| Drawn or generated poses | Copy a prompt or download a task pack in your interface language. Import the pilot pair, then fill in the remaining poses with sheets. |
+| 17 existing images | Import a complete set. Number the files from `01_Normal.png` through `17_Person.png`. |
+| Five original demos | Try Sunny Fox, PixelBot, Misty Leaf, Ink Finch or Bit Bunny without providing a picture. The candidate also includes `Cursor-Studio-v1.0.0rc10-Demo-Themes.zip`. |
 
-Cursor Studio does **not** lock you into any AI platform, paid API key, IDE, or cloud account:
+The local animation engine estimates motion regions from the artwork. Small eyes, unusual poses and overlapping props can confuse it. Correct the marks manually or turn off blinks. You can compare batch changes and exclude individual states before saving.
 
-- **100% Offline Default (`manual` mode)**: Image cutout, 24-frame 2D procedural animation (Live2D-style), eye detection, `.ani` / `.cape` packaging, and transparent GIF sticker export all run locally on CPU.
-- **No Node.js, No GPU Required**: Lightweight Python + Pillow + NumPy core with a built-in local Web Workbench (`127.0.0.1`).
-- **Four Ways to Create**:
-
-| Creation Mode | What You Need | AI / API Key Needed? | Offline? | Best For |
-|---|---|---|---|---|
-| **1. Quick From 1 Image** | 1 character image | None | 100% Offline | Fast first cursor theme in minutes |
-| **2. Multi-Pose with Any AI** | 1 reference image + any AI you already use (ChatGPT, Gemini, Claude, Midjourney, Jimeng, ComfyUI, or hand-drawn) | Zero API key required (copy a prompt or download the ZIP in your interface language) | Local processing 100% offline | Distinct expressive poses across all 17 cursor states |
-| **3. Import Existing 17 Sprites** | 17 existing sticker/character images | None | 100% Offline | Artists & sticker creators converting existing packs |
-| **4. Try Offline Demo** | Nothing (3 built-in original mascots) | None | 100% Offline | Exploring the complete workbench immediately |
-
----
-
-## Key Features
-
-- **17 Complete Cursor States**: `Normal`, `Help`, `Working`, `Busy`, `Precision`, `Text`, `Handwriting`, `Unavailable`, `SizeNS`, `SizeWE`, `SizeNWSE`, `SizeNESW`, `Move`, `Alternate`, `Link`, `Location`, `Person`.
-- **24-Frame 2D Procedural Character Animation (Live2D-style)**: Seamless periodic breathing, head tilt, hair sway, motion-specific secondary animations, modular particle effects, optional action B-frames, and 2-pass eye-blink detection with an interactive eye marker editor.
-- **Dual-Platform Cursor Packaging**:
-  - **Windows**: 7-resolution PNG-in-CUR (`32/48/64/80/96/128/256px`) `.ani` using PNG `cuRs` ancillary chunk nesting (keeps all `dwImageOffset < 65536` for Windows `LoadAniIcon`), plus a **One-Click Complete Windows Cursor Theme Pack ZIP** (`Install.bat`, `Restore.bat`, `Preview.png`, `SHA256SUMS`, persistent backup, and automatic rollback).
-  - **macOS**: Binary plist (`.cape`) themes for [Mousecape](https://github.com/alexzielenski/Mousecape) covering all 44 Apple cursor IDs with 1x/2x/5x/10x HiDPI sprite strips.
-- **Five Character-to-Pointer Size Ratios (A–E)** plus optional **Pointer-Only** packs.
-- **Standalone Transparent Stickers**: Verified 17-state transparent PNG & 24-frame transparent GIF ZIP downloads.
-- **Human Review Gates & Incremental Builds**: 4 explicit review checkpoints, single-state rework, stale-artifact detection, and per-state incremental caching.
-- **Bilingual Web Workbench (English & 简体中文)**: Switch languages anytime without altering project files or hashes.
-
----
-
-## Web Workbench Screenshots
-
-<p align="center">
-  <img src="docs/assets/screenshots/workbench-home.png" alt="Cursor Studio Web Workbench Home" width="100%" />
-</p>
+![Five original characters with sample states and stickers](docs/assets/before-after.png)
 
 <details>
-<summary>More real workbench screenshots (Eye Editor, Hotspot Inspector, Export Delivery)</summary>
+<summary>Compare all 17 states, sticker output, size presets and backgrounds</summary>
 
-<p align="center">
-  <img src="docs/assets/screenshots/workbench-eye-editor.png" alt="Eye Marker Editor" width="100%" />
-</p>
-<p align="center">
-  <img src="docs/assets/screenshots/workbench-export.png" alt="Hotspot Preview & One-Click Theme Export" width="100%" />
-</p>
+![All 17 cursor states](docs/assets/cursor-showcase.png)
+![Transparent stickers](docs/assets/sticker-showcase.png)
+![Pointer size increases from A to E](docs/assets/size-comparison.png)
+![Light and dark previews](docs/assets/background-comparison.png)
 
 </details>
 
----
+## Use, share or restore
 
-## Quick Start
+- **Windows** — The theme ZIP contains 17 `.ani` cursors per scheme in seven resolutions. Extract it and review `Preview.png` and `README.txt`. To change your pointers, run `Install.bat` and confirm. To return to the saved scheme, run `Restore.bat` and confirm. For Windows defaults, choose **Windows Default** in Mouse Properties → Pointers. [Windows recovery guide](docs/INSTALL_WINDOWS.md)
+- **macOS** — Import a `.cape` file into [Mousecape](https://github.com/alexzielenski/Mousecape), then choose **Apply**. Use **Capes → Restore** to return to the defaults. The file maps 15 states to 44 Apple cursor IDs. [macOS instructions](docs/INSTALL_MACOS.md)
+- **Other uses** — Export transparent PNGs or looping GIFs. To share a preview, select **Download offline gallery**, extract the ZIP and open `index.html`. Cards animate while the browser hover cursor is static. Linux users can create both theme formats and stickers. Native XCursor export is unavailable.
 
-**Choose or paste a picture → Start creating**. Choose one of three demos or reopen a project from the header. Project details appear after you choose a picture. Extra options stay collapsed until you need them. Review the design, pilot and static set. Export static artwork directly or build and review the animation. Downloads leave system settings unchanged.
+This candidate supports file checks and Windows in-memory cursor loading. Real Windows installation and restoration and real Mac import and playback still need device testing.
 
-If RC7 flags an older animation as stale, rebuild and approve it once.
+## Keep your work editable
 
-### Option A: Windows Zero-Install Portable Edition (Recommended for Everyday Users)
+**My projects** lets you search, star, rename, copy and back up projects. A source backup contains artwork and editing settings. Importing it creates a new project for review. Keep a separate copy of the entire original folder for a complete record.
 
-No Python, no Node.js, no Git, and no administrator privileges required:
+**Upgrading from RC9 or earlier** — Quit the previous workbench and back up your project folders. Open a copy first. Rebuild and review any outdated stills, then the animation, before packaging again. See [Upgrade steps](docs/WORKFLOW.md#upgrade).
 
-1. Download `Cursor-Studio-v1.0.0rc9-Windows-x64.zip` from the release artifacts.
-2. Extract the entire ZIP to any local folder (Unicode and spaces are supported).
-3. Double-click **`CursorStudio.exe`** — the local Web Workbench opens automatically in your browser.
-4. Click **Quit** in the top-right header (or press `Ctrl+C` in the console window) when finished.
-5. Your projects are stored safely in `%LOCALAPPDATA%\CursorStudio\projects`, separate from the app folder, so future upgrades never overwrite your work.
+## Privacy and project information
 
-### Option B: Python Installation (Windows / macOS / Linux)
+Pasting a prompt or sending a task pack to another service is your choice. A task pack can contain your reference image. External tools may charge you. Optional CLI adapters require `--confirm-upload` for remote image transfers and separately `--confirm-paid` for billable calls. See [Privacy](PRIVACY.md), [Security](SECURITY.md) and [.env.example](.env.example).
 
-Requires **Python 3.10 – 3.13**:
-
-```bash
-# Install from a built wheel or local source checkout
-pip install .
-
-# Launch the bilingual local Web Workbench (http://127.0.0.1:7860)
-cursor-studio ui
-```
-
-### Option C: Developer Editable Installation
-
-```bash
-python -m venv .venv
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-# macOS / Linux:      source .venv/bin/activate
-
-pip install -e ".[dev]"
-pytest -q
-cursor-studio demo --name my_demo
-```
-
----
-
-## Platform Support & Verification Status
-
-| Platform / Target | File Generation & Binary Structure Verification | Real-Machine OS Installation Verification |
-|---|---|---|
-| **Windows 10 / 11 (`.ani`, `Install.bat`, `Restore.bat`)** | Verified locally (full-frame PNG CRC32, `dwImageOffset < 65536`, Win32 `LoadCursorFromFileW` + `GetIconInfo` in-memory hotspot checks, PowerShell AST + mock-registry rollback tests) | **Pending isolated real-machine sign-off** (requires explicit owner authorization) |
-| **macOS (`.cape` for Mousecape)** | Verified locally (44 Apple cursor IDs, `bplist00` schema, full HiDPI sprite strip PNG CRC32 & decode) | **Pending macOS hardware Mousecape visual/apply verification** |
-| **Linux** | Core Python engine, Web Workbench, CLI, and `.ani`/`.cape` generation supported & tested | Native XCursor export is not included in V1.0 (see [ROADMAP.md](ROADMAP.md)) |
-
----
-
-## Privacy & Safety Guarantees
-
-- **Zero automatic uploads**: Default `manual` mode never contacts external servers and never uploads your artwork.
-- **Zero telemetry**: No analytics, no tracking, no background auto-updates.
-- **Localhost-only Web server**: Binds strictly to `127.0.0.1` by default with `Host`, `Origin`/`Referer`, and per-session `X-Cursor-Studio-Token` CSRF protection.
-- **Explicit OS confirmation**: Neither the CLI nor the Web UI ever alters Windows cursor settings without explicit confirmation, pre-install SHA-256 verification, persistent backup, and automatic rollback.
-
-See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md) for complete technical details.
-
----
-
-## Documentation
-
-- [中文说明文档 (README.zh-CN.md)](README.zh-CN.md)
-- [5-Stage Workflow & Prompt Guide](docs/WORKFLOW.md)
-- [Windows Installation & Recovery Guide](docs/INSTALL_WINDOWS.md)
-- [macOS Mousecape Import Guide](docs/INSTALL_MACOS.md)
-- [Frequently Asked Questions (FAQ)](docs/FAQ.md)
-- [Troubleshooting](docs/TROUBLESHOOTING.md)
-- [Architecture Overview](docs/ARCHITECTURE.md)
-- [Binary Format Specifications (`.ani` & `.cape`)](docs/FORMAT_SPECS.md)
-- [Contributing Guide](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
-
-## Optional Advanced AI Adapters
-
-Optional adapters are configured in [.env.example](.env.example). Remote image transfers require `--confirm-upload`. Paid requests separately require `--confirm-paid`. Use the CLI for optional adapters. The workbench offers the offline workflow. See [Privacy](PRIVACY.md).
-
-## License & Notices
-
-- Source code and built-in original demo assets: [MIT License](LICENSE) (see [ASSETS_LICENSE.md](ASSETS_LICENSE.md) for user artwork boundaries).
-- Third-party open-source dependencies: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- [Troubleshooting](docs/TROUBLESHOOTING.md) · [Architecture](docs/ARCHITECTURE.md) · [File formats](docs/FORMAT_SPECS.md)
+- [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Code of conduct](CODE_OF_CONDUCT.md)
+- [MIT license](LICENSE) · [Original samples and artwork rights](ASSETS_LICENSE.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)

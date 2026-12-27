@@ -6,7 +6,7 @@
 2. 在 Mac 上打开自行安装的 Mousecape，将文件拖入窗口。需要切换指针时，右击导入的主题并选择 **Apply**。
 3. 使用 **Capes → Restore** 恢复。请核对不同缩放比例下的点击位置、动画和恢复效果。目前只验证了文件结构，尚待 Mac 实机验收。
 
-> **Verification Note:** All macOS `.cape` binary plist structures (`bplist00`), 44 Apple cursor ID mappings, hotspot bounds, and HiDPI (`1x`/`2x`/`5x`/`10x`) PNG sprite strips have been verified locally via automated binary inspection. Visual/apply testing on physical macOS hardware with Mousecape is pending macOS device access.
+> Local file checks cover the `bplist00` structure, 44 Apple cursor ID mappings, hotspot bounds and five sizes of PNG sprite strips. Visual and application tests on physical macOS hardware with Mousecape are pending.
 
 ## 1. Prerequisites
 
@@ -28,5 +28,5 @@ Cursor Studio exports standard `.cape` cursor theme files compatible with **[Mou
 ## 4. macOS Compatibility Notes
 
 - Each `.cape` file maps all **44 Apple cursor identifiers** (`com.apple.coregraphics.*` and `com.apple.cursor.*`) so standard pointers, text I-beams, resize arrows, hand links, and wait cursors stay visually unified.
-- Every cursor contains 4 HiDPI vertical sprite strips (`32px`, `64px`, `160px`, `320px`) for crisp rendering on standard and Retina displays.
+- Each cursor contains five vertical PNG sprite strips (`32px`, `64px`, `160px`, `256px`, `320px`). The 15 source states omit the Windows-specific Pin and Person slots.
 - Compatibility with specific macOS releases (e.g. Sonoma / Sequoia) depends on the installed version of Mousecape.

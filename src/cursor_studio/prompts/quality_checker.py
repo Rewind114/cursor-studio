@@ -121,6 +121,7 @@ def inspect_generation_quality(
     kind: str = "single_sprite",  # "pilot" | "static_sheet" | "single_sprite" | "bframe"
     palette: Optional[Dict[str, Any]] = None,
     state_label: str = "",
+    *, cleanup="standard", clean_green=False, cuts=None,
 ) -> Dict[str, Any]:
     """
     Run offline local quality diagnostics on an AI-generated or imported image, returning:
@@ -203,7 +204,8 @@ def inspect_generation_quality(
             )
 
     # 3. Run local cutout & inspect foreground integrity
-    cut = remove_background(im, outline_rgb=outline_rgb)
+    cut = remove_background(im, outline_rgb=outline_rgb, cleanup=cleanup,
+                            clean_green=clean_green, cells=expected_sprites)
     cut_arr = np.array(cut)
     alpha = cut_arr[:, :, 3]
     fg_ratio = float(np.mean(alpha > 40))
@@ -244,14 +246,30 @@ def inspect_generation_quality(
         )
 
     # 5. Multi-cell sprite sheet count check (for pilot 2x1 & static_sheet 3x2)
-    detected_comps = _count_major_components(alpha, min_area_ratio=0.048 / expected_sprites if expected_sprites >= 6 else 0.02)
+    detected_comps = _count_major_components(alpha, min_area_ratio=0.048 / expected_sprites if spec else 0.02)
+    guides = None
     if expected_sprites > 1 and fg_ratio >= 0.04 and fg_ratio <= 0.90:
         rows, cols = (spec.rows, spec.cols) if spec else ((1, 2) if expected_sprites == 2 else (2, 3))
-        empty_cell = any(
-            np.mean(cell > 40) < 0.035
-            for row in np.array_split(alpha, rows)
-            for cell in np.array_split(row, cols, axis=1)
-        )
+        from cursor_studio.core.materials import grid_boxes, grid_risks
+        boxes, guides = grid_boxes(alpha, cols, rows, cuts)
+        cells = [alpha[y0:y1,x0:x1] for x0,y0,x1,y1 in boxes]
+        empty_cell = any(np.mean(cell > 40) < .035 for cell in cells)
+        risks = grid_risks(alpha, boxes)
+        if cuts is not None and risks["split"]:
+            names = ", ".join(map(str, risks["split"]))
+            add_issue("unsafe_cut", "error", "分割线穿过前景", f"请复核第 {names} 格并移动分割线。",
+                      f"调整第 {names} 格留白，确保分割线不穿过角色或道具。",
+                      f"Leave a clear gap around cells {names} so guides miss every limb and prop.")
+        for risk, zh, en in (
+            ("offset", "重心偏移，请将角色移向格内中心", "Center the body within its cell"),
+            ("small", "留白较多，请将角色放大到格宽约 75%", "Scale the bust to about 75% of cell width"),
+            ("frame", "疑似有边框或跨格线条，请去除边框并留白", "Remove possible grid lines or borders and leave margins"),
+            ("mark", "角落疑似有数字或散落物，请去除编号并保留必要道具", "Check corners for possible labels, remove numbers and keep intentional props"),
+        ):
+            if risks[risk]:
+                names = ", ".join(map(str, risks[risk]))
+                add_issue("grid_" + risk, "warning", zh, f"第 {names} 格",
+                          f"第 {names} 格{zh}。", f"Cells {names}: {en}.")
         if detected_comps < expected_sprites or empty_cell:
             add_issue(
                 "grid_count_mismatch",
@@ -272,12 +290,17 @@ def inspect_generation_quality(
     # Targeted rework prompts synthesized from detected issues
     if issues:
         tag = f"（{state_label}）" if state_label else ""
+        tag_en = tag.strip("（）")
+        if spec:
+            ids = ", ".join(f"{i:02d}" for i in spec.ids)
+            tag = f"（{spec.cols} 列 × {spec.rows} 行，按顺序画 {ids}" + ("，末格普通闭眼" if spec.blink_cell else "") + "）"
+            tag_en = f"{spec.cols} columns × {spec.rows} rows, in order {ids}" + (", then Normal blink" if spec.blink_cell else "")
         rework_zh = (
-            f"请基于参考图重新生成{tag}，并重点修正以下本地质检发现的问题：\n"
+            f"请基于参考图重新生成{tag}，保留满意的脸型、发色、服装和画风，重点修正以下问题：\n"
             + "\n".join(f"{i+1}. {it['fix_hint_zh']}" for i, it in enumerate(issues))
         )
         rework_en = (
-            f"Please regenerate{' (' + state_label + ')' if state_label else ''} from the reference image and fix every issue detected by local QA:\n"
+            f"Please regenerate{' (' + tag_en + ')' if tag_en else ''} from the reference. Keep the face, hair, clothes and style. Correct these issues:\n"
             + "\n".join(f"{i+1}. {it['fix_hint_en']}" for i, it in enumerate(issues))
         )
     else:
@@ -290,6 +313,7 @@ def inspect_generation_quality(
         "passed": passed,
         "score": score,
         "grade": grade,
+        "processing": {"cleanup": cleanup, "clean_green": clean_green, "cuts": guides if cuts is not None else None},
         "metrics": {
             "width": w,
             "height": h,

@@ -39,24 +39,49 @@ function prepareSource(file) {
   chooseMethod();
 }
 
+function confirmWorkSwitch() {
+  return !(motionEdits.size || byId("plan-editor").dataset.dirty) ||
+    confirm(L("离开会丢弃未保存的方案或动作调整。继续吗？","Leave and discard unsaved design or motion edits?"));
+}
+
 function goHome() {
   if (ACTIVE_JOB_ID || IN_FLIGHT.size) return toast(L("请先等待当前任务完成", "Wait for the current task to finish."));
-  if (motionEdits.size && !confirm(L("新建作品会丢弃未保存的动作调整。继续吗？","Discard unsaved motion edits and start a new project?"))) return;
+  if (!confirmWorkSwitch()) return;
+  motionEdits.clear();
   location.reload();
 }
 
-function openWork(select) {
+async function openWork(select) {
   if (ACTIVE_JOB_ID || IN_FLIGHT.size) {
     select.value = CURRENT || "";
     return toast(L("请先等待当前任务完成", "Wait for the current task to finish."));
   }
-  if (motionEdits.size && select.value !== CURRENT &&
-      !confirm(L("切换作品会丢弃未保存的动作调整。继续吗？","Discard unsaved motion edits and switch projects?"))) {
+  if (!select.value) return goHome();
+  if (select.value === CURRENT) return true;
+  if (!confirmWorkSwitch()) {
     select.value = CURRENT;
     return;
   }
-  if (select.value) selectProject(select.value);
-  else goHome();
+  // Fetch before clearing the current editor so a missing folder leaves its drafts intact.
+  const name = select.value;
+  const selector = byId("project-select");
+  const workspace = byId("workspace");
+  const start = byId("start");
+  IN_FLIGHT.add("switch");
+  selector.disabled = workspace.inert = start.inert = true;
+  try {
+    const status = await api(`/api/projects/${encodeURIComponent(name)}`);
+    await selectProject(name, {status});
+    return true;
+  } catch {
+    selector.value = CURRENT || "";
+    toast(L("打开作品失败，请刷新作品列表。","Unable to open this project. Refresh the list."), true);
+    return false;
+  } finally {
+    workspace.inert = start.inert = false;
+    selector.disabled = !META.projects.length || (!!CURRENT && META.projects.length === 1);
+    IN_FLIGHT.delete("switch");
+  }
 }
 
 function syncLanguage() {
@@ -70,6 +95,11 @@ function syncLanguage() {
 function syncStudio() {
   const vg = STATUS.valid_gates;
   const m = STATUS.manifest;
+  byId("open-layout").hidden = !vg.pilot_approved || STATUS.counts.static_stickers < 17;
+  byId("gallery-export").hidden = !vg.static_approved;
+  byId("gallery-hint").textContent = vg.animated_approved
+    ? L("包含已确认的动画。解压后打开 index.html。","Includes approved animation. Extract and open index.html.")
+    : L("包含已确认的静态图。解压后打开 index.html。","Includes approved stills. Extract and open index.html.");
   syncArtworkPath();
   const quick = !needsArtwork();
   const allowed = [true, vg.planned, vg.pilot_approved, vg.static_approved, vg.static_approved];
@@ -219,6 +249,7 @@ function missingSheetKeys() {
 }
 
 function refreshSheetMenu(reset = false) {
+  materialLabels();
   const layout = byId("sheet-layout");
   const menu = byId("sheet-key-sel");
   if (CARDS && !CARDS.remaining_sheets) layout.value = "classic";
@@ -229,7 +260,7 @@ function refreshSheetMenu(reset = false) {
     sheet1:"01–06", sheet2:"07–12", sheet3:L("13–17 + 眨眼","13–17 + blink"),
     rest15:"5×3", rest9:L("第一张 · 9 个","First · 9 poses"), rest6:L("第二张 · 6 个","Second · 6 poses")
   };
-  menu.replaceChildren(...keys.map(key => new Option((STATUS.raw_sheets_imported.includes(key) ? "✓ " : "") + names[key], key)));
+  menu.replaceChildren(...keys.map(key => new Option((STATUS.raw_sheets_imported.includes(key) ? "✓ " : "") + (names[key] || sheetSpec(key).ids.map(n => String(n).padStart(2,"0")).join(" · ")), key)));
   menu.value = selected;
   menu.hidden = keys.length === 1;
   menu.setAttribute("aria-label", L("选择拼图","Select sheet"));
@@ -384,6 +415,7 @@ const motionEdits = new Map();
 let motionSerial = 0, motionTimer, previewBusy = false, pendingTrial = null;
 
 function clearMotionDrafts() {
+  MotionEditor.clear();
   motionEdits.clear();
   ++motionSerial;
   clearTimeout(motionTimer);
@@ -403,6 +435,7 @@ function initMotionEditor() {
   const available = STATUS?.motion_settings && STATUS.valid_gates.static_approved;
   byId("motion-editor").hidden = !available;
   if (!available) return;
+  MotionEditor.init();
   const picker = byId("motion-state");
   const current = picker.value || "Normal";
   picker.replaceChildren(...STATUS.manifest.states.map(st =>
@@ -420,6 +453,8 @@ function initMotionEditor() {
 function showMotionState() {
   const key = byId("motion-state").value;
   const st = motionEdits.get(key) || STATUS.motion_settings[key];
+  byId("motion-mode").value = st.motion_mode;
+  byId("motion-lock").checked = st.motion_locked;
   byId("motion-kind").value = st.motion_preset;
   byId("motion-strength").value = st.motion_strength;
   byId("motion-effect").value = st.particle;
@@ -427,7 +462,7 @@ function showMotionState() {
   byId("motion-lag").checked = st.follow_through;
   byId("motion-alt").checked = st.use_bframe;
   byId("motion-alt-label").hidden = !STATUS.bframes_present.includes(key);
-  byId("motion-trial").hidden = true;
+  MotionEditor.select(key);
   refreshMotionTrial(key, st);
 }
 
@@ -438,8 +473,11 @@ function editMotion(changedPreset = false) {
     eye.value = pairing[byId("motion-kind").value] || eye.value;
   }
   const key = byId("motion-state").value;
-  const original = STATUS.motion_settings[key];
+  const original = motionEdits.get(key) || STATUS.motion_settings[key];
   const draft = {
+    ...original,
+    motion_mode:byId("motion-mode").value,
+    motion_locked:byId("motion-lock").checked,
     motion_preset:byId("motion-kind").value,
     motion_strength:Number(byId("motion-strength").value),
     particle:byId("motion-effect").value,
@@ -448,13 +486,14 @@ function editMotion(changedPreset = false) {
     follow_through:byId("motion-lag").checked,
     use_bframe:byId("motion-alt").checked
   };
-  if (Object.keys(draft).every(k => draft[k] === original[k])) motionEdits.delete(key);
-  else motionEdits.set(key, draft);
+  MotionEditor.edit({[key]:draft});
+  byId("motion-view").value = "live";
   refreshMotionTrial(key, draft);
 }
 
 function resetMotion() {
-  motionEdits.delete(byId("motion-state").value);
+  const key = byId("motion-state").value;
+  MotionEditor.edit({[key]:STATUS.motion_settings[key]});
   showMotionState();
 }
 
@@ -476,9 +515,14 @@ function refreshMotionTrial(key, settings) {
   byId("gate4-hint").textContent = dirty ? "" : STATUS.valid_gates.animated_approved
     ? L("动画已确认", "Animation approved") : STATUS.exports.animated_stickers_status === "stale"
     ? L("请重新生成整套动画，查看新版效果。","Rebuild to refresh the full preview.") : "";
+  MotionEditor.sync(key);
   const id = ++motionSerial;
   pendingTrial = null;
   clearTimeout(motionTimer);
+  if (byId("motion-view").value === "original") {
+    MotionEditor.original(key);
+    return;
+  }
   byId("motion-message").textContent = L("正在试播…","Preparing…");
   motionTimer = setTimeout(() => {
     pendingTrial = {id, project:CURRENT, state:key, settings};
@@ -494,12 +538,9 @@ async function playMotionTrial() {
   previewBusy = true;
   try {
     const result = await api("/api/projects/" + encodeURIComponent(project) + "/motion-preview",
-      "POST", {state, settings});
+      "POST", {state, settings:byId("motion-view").value==="saved" ? STATUS.motion_settings[state] : settings, atlas:true});
     if (id !== motionSerial || project !== CURRENT) return;
-    const img = byId("motion-trial");
-    img.src = "data:image/png;base64," + result.image;
-    img.hidden = false;
-    byId("motion-message").textContent = "";
+    MotionEditor.play(result, id);
   } catch {
     if (id === motionSerial) {
       byId("motion-trial").hidden = true;

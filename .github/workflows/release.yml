@@ -5,11 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       expected_version:
-        description: "Expected package version (e.g. 1.0.0rc9 or 1.0.0) to verify against pyproject.toml"
+        description: "Expected package version (e.g. 1.0.0rc10 or 1.0.0) to verify against pyproject.toml"
         required: true
         type: string
       expected_tag:
-        description: "Optional Git tag (e.g. v1.0.0rc9) to verify matches expected_version"
+        description: "Optional Git tag (e.g. v1.0.0rc10) to verify matches expected_version"
         required: false
         default: ""
         type: string

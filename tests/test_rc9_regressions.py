@@ -20,7 +20,9 @@ def test_eye_expression_masks_and_manual_priority():
     with pytest.raises(ValueError):
         checked_motion({}, {"eye_style": "unknown"})
     effects = set()
-    for style in EYE_STYLES:
+    legacy = ("blink", "wink", "sleepy", "glint")
+    assert set(legacy) <= set(EYE_STYLES)
+    for style in legacy:
         spec = {"motion_preset": "still", "blink": True, "eye_style": style}
         frames = animate_sprite_frames(face, spec, {}, eye_override=eyes)
         assert frames[0].tobytes() == face.tobytes()

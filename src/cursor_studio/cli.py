@@ -92,7 +92,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp_sp.add_argument("--confirm-upload", action="store_true", help="Explicit confirmation for uploading reference images to a remote server")
     sp_sp.add_argument("--no-fallback", action="store_true")
 
-    sp_si = sub.add_parser("static-import", help="Stage 2: Import rest15 (5x3), rest9 (3x3) + rest6 (3x2), or sheet1..3 (3x2)")
+    sp_si = sub.add_parser("static-import", help="Import classic, 4+4+4+3, 9+6, 12+3, 15 or all 17 poses")
     sp_si.add_argument("project")
     sp_si.add_argument("--sheet-key", required=True, choices=list(SHEETS))
     sp_si.add_argument("--sheet", type=Path, required=True)
@@ -117,7 +117,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp_ia.add_argument("--file", type=Path, required=True)
 
     sp_is = sub.add_parser("import-sprites", help="Directly import 17 existing sticker images from a directory")
+    sp_si.add_argument("--cuts", choices=("auto", "fixed"), help="Find clear gutters or split equally")
     for parser in (sp_si, sp_is):
+        parser.add_argument("--cleanup", choices=("gentle", "standard", "strong"), default="standard")
         parser.add_argument("--clean-green", action="store_true", help="Clear tiny enclosed green screen remnants")
     sp_is.add_argument("project")
     sp_is.add_argument("--dir", type=Path, required=True)
@@ -196,7 +198,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp_dm = sub.add_parser("demo", help="Start an offline demo project and review the plan")
     sp_dm.add_argument("--name", default="demo_starfox")
-    sp_dm.add_argument("--mascot", default="demo_mascot", choices=["demo_mascot", "demo_robo", "demo_sprite"])
+    sp_dm.add_argument("--mascot", default="demo_mascot", choices=["demo_mascot", "demo_robo", "demo_sprite", "demo_ink", "demo_pixel"])
     sp_dm.add_argument("--presets", nargs="+", default=["C"], choices=["A", "B", "C", "D", "E"])
     sp_dm.add_argument("--platforms", nargs="+", default=["windows", "macos"], choices=["windows", "macos"])
     sp_dm.add_argument("--no-pointer-only", action="store_true")
@@ -264,7 +266,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
             _print_result(res, args.json)
         elif args.cmd == "static-import":
-            _print_result(svc.import_static_sheet(args.project, args.sheet_key, args.sheet, clean_green=args.clean_green), args.json)
+            _print_result(svc.import_static_sheet(args.project, args.sheet_key, args.sheet, clean_green=args.clean_green, cleanup=args.cleanup, cuts=args.cuts), args.json)
         elif args.cmd == "replace-state":
             _print_result(svc.replace_single_state(args.project, args.state, args.image), args.json)
         elif args.cmd == "prompts":
@@ -275,7 +277,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             raw_txt = args.file.read_text(encoding="utf-8")
             _print_result(svc.import_character_analysis(args.project, raw_txt), args.json)
         elif args.cmd == "import-sprites":
-            _print_result(svc.import_existing_17_sprites(args.project, args.dir, also_prepare_pilot=bool(args.prepare_pilot), clean_green=args.clean_green), args.json)
+            _print_result(svc.import_existing_17_sprites(args.project, args.dir, also_prepare_pilot=bool(args.prepare_pilot), clean_green=args.clean_green, cleanup=args.cleanup), args.json)
         elif args.cmd == "import-bframe":
             _print_result(svc.import_bframe_state(args.project, args.state, args.image), args.json)
         elif args.cmd == "qa":

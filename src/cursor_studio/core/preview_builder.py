@@ -305,6 +305,8 @@ def write_interactive_preview_html(
     hotspots_64: Dict[str, Tuple[int, int]],
     has_animated: bool,
     accent: str = "#6655DB",
+    n_frames: int = 24,
+    fps: int = 20,
 ) -> Path:
     items = []
     for st in states:
@@ -336,7 +338,7 @@ body.dark{--page:#141521;--ink:#f8f8ff;--card:#232536;--line:#393c54}
 header,.controls,.focus{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 header{margin-bottom:18px} h1{font-size:clamp(22px,3vw,36px);margin:6px 0;overflow-wrap:anywhere}
 small{letter-spacing:.18em;font-weight:bold} button,.focus{color:inherit;background:var(--card);border:1px solid var(--line);border-radius:16px}
-button{font:inherit;cursor:pointer;padding:9px 14px;font-weight:600}
+button{font:inherit;cursor:pointer;padding:9px 14px;font-weight:600;color:var(--ink)}
 button:hover,button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--theme)}
 button:focus-visible{outline:3px solid var(--theme)}button:disabled{opacity:.4;cursor:default}
 .focus{justify-content:center;gap:5%;position:relative;overflow:hidden;padding:12px 20px;background:
@@ -351,27 +353,52 @@ h2{margin:.3em 0;font-size:26px}.caption{min-width:245px;z-index:1}.caption p{op
 @media(max-width:640px){body{padding:12px}#grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .controls{gap:5px}button{font-size:13px;padding:8px 10px}#grid span{font-size:12px}
 .caption{text-align:center;margin-bottom:12px}.caption .controls{justify-content:center}.focus:after{display:none}}
+#grid img,#hero{aspect-ratio:1;object-fit:cover;object-position:50% 0%;overflow:hidden}
+#hero{width:var(--actual,min(245px,54vw))}
+#grid img{width:var(--actual,100%);max-width:100%}
+#transport{justify-content:center;margin-block:12px;gap:8px}
+#transport select{background:var(--card);color:inherit;border:1px solid var(--line);border-radius:10px;padding:8px}
+body.check .focus,body.check #grid button{background:repeating-conic-gradient(#d2d8e9 0 25%,#f4f6ff 0 50%) 50%/24px 24px;color:#232541}
+body.desk .focus,body.desk #grid button{background:linear-gradient(125deg,#244a60,#504a85 44%,#95285e);color:white}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <header><div><small>CURSOR STUDIO</small><h1>""" + escape(title) + """</h1></div>
 <div class="controls">
 <button id="animated">动态</button><button id="static">静态</button>
-<button id="pointer">纯指针</button><button id="theme">深色背景</button>
+<button id="pointer">纯指针</button><button id="character">纯角色</button><button id="combo">组合</button><button id="theme">深色背景</button>
 </div></header>
 <section class="focus">
 <img id="hero" alt=""><div class="caption"><small id="index"></small><h2 id="name"></h2>
-<p id="hint">悬停试用指针，点击下方卡片放大</p>
+<p id="hint">卡片展示动态效果，悬停试用静态指针。点击卡片放大。</p>
 <div class="controls"><button id="prev" aria-label="上一项">←</button>
 <button id="play">自动轮播</button><button id="next" aria-label="下一项">→</button></div>
 </div></section>
-<main id="grid"></main>
+<div class="controls" id="transport">
+<button id="pause">暂停</button><button id="back">−1</button><input type="range" aria-label="帧" min="0" value="0" id="seek"><button id="step">+1</button><output id="frame"></output>
+<select id="speed" aria-label="速度"><option value=".5">0.5×</option><option selected value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+<select id="size" aria-label="尺寸"><option value="">放大</option><option>32px</option><option>48px</option><option>64px</option><option>80px</option><option>96px</option><option>128px</option><option>256px</option></select>
+<select id="bg" aria-label="背景"><option value="">默认背景</option><option value="check">透明棋盘</option><option value="desk">模拟桌面</option></select>
+</div><main id="grid"></main>
 <script>
 const items = """ + items_json + """;
 const available = """ + json.dumps(has_animated) + """;
 const el = id => document.getElementById(id);
-let animated=available, pointer=false, index=0, timer=null;
+const total=""" + str(int(n_frames)) + """,fps=""" + str(int(fps)) + """;
+let animated=available, kind="combo", index=0, timer=null, frame=0;
+let paused=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const zh=navigator.language.toLowerCase().startsWith("zh");
+const text=(cn,en)=>zh?cn:en;
+if(!zh){
+  document.documentElement.lang="en";
+  for(const [id,t] of Object.entries({animated:"Motion",static:"Still",pointer:"Pointer",character:"Character",combo:"Both",theme:"Dark",play:"Slideshow",hint:"Hover to try a static cursor. Animation plays on the cards. Select one to enlarge."})) el(id).textContent=t;
+  for (const [id,t] of Object.entries({prev:"Previous",next:"Next",seek:"Frame",speed:"Speed",size:"Size",bg:"Background"}))
+    el(id).setAttribute("aria-label",t);
+  el("size").options[0].textContent="Enlarge";
+  ["Default","Checkerboard","Desktop"].forEach((t,i)=>el("bg").options[i].textContent=t);
+}
 const cards=items.map((item,i)=>{
   const button=document.createElement("button"), img=new Image(), label=document.createElement("span");
-  img.alt=""; label.textContent=item.cn;
+  img.alt=""; label.textContent=text(item.cn,item.en);
   button.append(img,label); button.onclick=()=>{stop();select(i)};
   el("grid").append(button);
   return button;
@@ -381,36 +408,79 @@ function select(i){
   const item=items[index],card=cards[index];
   el("hero").src=card.firstChild.src;
   el("hero").style.cursor=card.style.cursor;
-  el("name").textContent=item.cn;
-  el("index").textContent=String(index+1).padStart(2,"0")+" / "+items.length+" · "+item.en;
+  el("name").textContent=text(item.cn,item.en);
+  el("index").textContent=String(index+1).padStart(2,"0")+" / "+items.length;
   cards.forEach((b,j)=>b.setAttribute("aria-pressed",j===index));
 }
 function render(){
   items.forEach((item,i)=>{
     const key=encodeURIComponent(item.key), path="previews/pointer/"+key;
+    const pointer=kind==="pointer";
     const hs=pointer?item.ph:item.hs;
     const css=pointer?path+"-64.png":"previews/css64/"+key+".png";
     cards[i].style.cursor='url("'+css+'") '+hs.join(" ")+',auto';
-    cards[i].firstChild.src=pointer?path+(animated&&item.moving?".apng.png":".png"):
-      animated?"previews/gifs/"+key+".gif":"previews/static_composed/"+key+".png";
+    if(kind==="character") cards[i].style.cursor="pointer";
+    const file=pointer?path+".png":kind==="combo"?"previews/static_composed/"+key+".png":
+      "stickers_static/"+String(item.id).padStart(2,"0")+"_"+key+".png";
+    cards[i].firstChild.src=animated&&(!pointer||item.moving)?"previews/tracks/"+key+"-"+kind+".png":file;
   });
+  el("hint").textContent = kind==="character"
+    ? text("点击下方卡片放大角色。","Select a card to enlarge the character.")
+    : text(animated?"卡片展示动态效果，悬停试用静态指针。":"悬停试用静态指针，点击卡片放大。",
+           animated?"The cards animate. Hover to try the static cursor.":"Hover for a static cursor. Select a card to enlarge.");
   el("animated").setAttribute("aria-pressed",animated);
   el("static").setAttribute("aria-pressed",!animated);
-  el("pointer").setAttribute("aria-pressed",pointer);
+  for(const id of ["pointer","character","combo"])el(id).setAttribute("aria-pressed",kind===id);
+  for(const id of ["seek","pause","speed","step","back"])el(id).disabled=!animated;
+  seek(frame);
   select(index);
 }
-function stop(){clearInterval(timer);timer=null;el("play").textContent="自动轮播"}
+function stop(){clearInterval(timer);timer=null;el("play").textContent=text("自动轮播","Slideshow")}
 el("prev").onclick=()=>{stop();select(index-1)};
 el("next").onclick=()=>{stop();select(index+1)};
 el("play").onclick=()=>{
   if(timer)return stop();
-  timer=setInterval(()=>select(index+1),3000);el("play").textContent="暂停轮播";
+  timer=setInterval(()=>select(index+1),3000);el("play").textContent=text("暂停轮播","Stop slideshow");
 };
 el("animated").disabled=!available;
 el("animated").onclick=()=>{animated=true;render()};
 el("static").onclick=()=>{animated=false;render()};
-el("pointer").onclick=()=>{pointer=!pointer;render()};
-el("theme").onclick=()=>{el("theme").textContent=document.body.classList.toggle("dark")?"浅色背景":"深色背景"};
+for(const id of ["pointer","character","combo"])el(id).onclick=()=>{kind=kind===id?"combo":id;render()};
+el("theme").onclick=()=>{
+  el("bg").value="";el("bg").onchange();
+  el("theme").textContent=document.body.classList.toggle("dark")?text("浅色背景","Light"):text("深色背景","Dark");
+};
+el("bg").onchange=()=>{for(const t of ["desk","check"])document.body.classList.toggle(t,el("bg").value===t)};
+el("size").onchange=()=>document.body.style.setProperty("--actual",el("size").value);
+el("seek").max=total-1;
+function seek(value){
+  frame=(value+total)%total;
+  el("seek").value=frame;
+  el("frame").textContent=animated?(frame+1)+" / "+total:"";
+  el("pause").textContent=paused?text("播放","Play"):text("暂停","Pause");
+  const pos="50% "+(100*frame/Math.max(1,total-1))+"%";
+  el("hero").style.objectPosition=pos;
+  cards.forEach(b=>b.firstChild.style.objectPosition=pos);
+}
+el("pause").onclick=()=>{paused=!paused;seek(frame)};
+el("step").onclick=()=>{paused=true;seek(frame+1)};
+el("back").onclick=()=>{paused=true;seek(frame-1)};
+el("seek").oninput=e=>{paused=true;seek(+e.target.value)};
+document.onkeydown=e=>{
+  if(e.target.matches("button,input,select"))return;
+  const id={ArrowLeft:"prev",ArrowRight:"next"," ":"pause",",":"back",".":"step"}[e.key];
+  if(id){e.preventDefault();el(id).click()}
+};
+let last=0;
+function tick(now){
+  const interval=1000/fps/Number(el("speed").value);
+  if(!animated||paused)last=now;
+  else if(now-last>=interval){
+    seek(frame+1);last=now-(now-last)%interval;
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
 if(items.length)render();
 </script></body></html>
 """

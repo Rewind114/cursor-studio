@@ -11,8 +11,9 @@
 **ZH:** Windows 普通用户直接使用免安装便携版（`CursorStudio.exe`）即可，无需 Python、Node.js、独立显卡和管理员权限。开发者使用 Python 版本也只需要 Python 3.10+、`Pillow` 和 `NumPy`，同样不依赖 Node.js 和独立显卡。
 
 ### Does Cursor Studio upload my images to the cloud? / 软件会自动上传我的图片吗？
-**EN:** Never by default. In `manual` mode, zero network connections are made. External uploads occur only if you explicitly enable and confirm an optional adapter under Advanced Settings (`--confirm-paid` for paid APIs, `--confirm-upload` for remote image transfers, including to paid providers). See [PRIVACY.md](../PRIVACY.md).
-**ZH:** 默认绝不上传。在 `manual` 模式下软件不发起任何外部网络连接；只有在高级设置中明确启用并手动确认付费接口或远程 ComfyUI 时才会传输。详见 [PRIVACY.md](../PRIVACY.md)。
+The browser talks to the local workbench. The default `manual` workflow keeps your art on your computer. Optional CLI adapters require `--confirm-upload` to send images remotely and separately `--confirm-paid` for billable calls. See [Privacy](../PRIVACY.md).
+
+浏览器连接本机工作台，默认 `manual` 模式不会把作品发到外部服务。命令行可选接口远程传图需 `--confirm-upload`，付费调用还需 `--confirm-paid`。详见[隐私说明](../PRIVACY.md)。
 
 ### Does Cursor Studio import official Live2D `.moc3` models? / 支持导入官方 Live2D 模型吗？
 **EN:** No. Cursor Studio uses a built-in **2D procedural character animation (Live2D-style)** engine operating directly on transparent PNG character sprites (breathing, head tilt, hair sway, eye blinks, particles, and optional B-frames). No Live2D SDK or `.moc3` model is required or imported.
@@ -20,13 +21,27 @@
 
 ## Creation & Quality / 制作与效果
 
+### Which ZIP should I keep? / 哪个压缩包用来保存作品？
+
+Choose **My projects → Backup** for editable artwork and settings. Keep it private. A copy or import needs a new folder name and fresh reviews. Keep the original folder for the complete project history. A gallery is for viewing, a task pack contains prompts and references, and a theme pack is for installation.
+
+在「我的作品」选择「导出备份」，私下保存素材和编辑设置。复制或导入时使用新文件夹名，并重新检查确认。完整历史请另存整个原目录。展板用于预览，任务包带有提示词和参考图，主题包用于安装。
+
+### Can I transfer adjustments between states? / 可以把标记复制到其他姿势吗？
+
+Open the character controls, place landmarks, then preview copying them to similar poses. Only the points transfer. Paint masks separately for each pose. A lock excludes a state from motion batch edits. Save and build before leaving the project.
+
+在「调整人物动作」中拖动标记，再点「复制到相似姿势」核对预览。此操作只复制标记点，笔刷区域要逐态绘制。勾选「不参与批量调整」后可以跳过该状态。离开作品前请保存并生成。
+
 ### Why did an export button become disabled or show "Rebuild Needed"? / 为什么导出按钮变灰或提示需要重新生成？
-**EN:** Cursor Studio tracks cryptographic revision fingerprints across all stages. When you rework a single sprite, edit eye markers, change FPS, or upgrade to a newer animation engine version, affected downstream previews and packages are marked stale so you never accidentally download outdated or mismatched files. Click **Incremental Rebuild** and approve the updated review step to re-enable formal export.
-**ZH:** Cursor Studio 为每个阶段记录版本指纹。当你单态返修、修改眼部标注、调整帧率或跨版本升级动画引擎后，受影响的下游预览和光标包会被标记为过期，防止误下载旧版本成品。按提示点击「增量重渲」并重新确认对应门禁即可恢复正式下载。
+Changes to artwork, layout, motion or rendering can make older previews and packages obsolete. Rebuild the first affected preview, review and approve it, then rebuild the later steps you need.
+
+返修图片、调整布局或动作、升级渲染引擎都可能使旧预览和成品过期。先从页面提示的最早步骤重新生成并确认，再重建后续需要的内容。
 
 ### Why does a state say "No eyes detected" or "Closed-eye ref rejected"? / 为什么提示未检测到眼部或闭眼参考图被回退？
-**EN:** Some stylized characters (side profiles, shaded visors, very tiny eyes) cannot be auto-detected reliably, and a closed-eye reference (`raw/blink_Normal.png`) is only blended if its silhouette matches the open sprite (`IoU >= 0.80`) to avoid ghosting. Click the state chip in Step 4's **Eye Marker Editor**, place the Left and Right eye markers directly on the canvas, and save.
-**ZH:** 部分风格化立绘（如侧脸、深色护目镜、极小眼睛）可能无法自动识别；此外闭眼参考图必须与原立绘轮廓吻合（`IoU >= 0.80`）才会被启用，避免出现重影。只需在「第 4 步 · 眼部坐标标注器」点击该形态标签，在画布上点选左眼和右眼保存即可。
+Side profiles, visors and tiny eyes can defeat automatic detection. A misaligned closed-eye image can cause ghosting and may be ignored. Place both eye markers in the animation editor from the viewer’s perspective, then check the blink frame by frame. Turn off blinking for an already closed eye.
+
+侧脸、护目镜或极小的眼睛可能影响自动识别。闭眼参考图与原图错位时容易出现重影，系统可能跳过该图。按画面左右手动标记两只眼睛，再逐帧检查。原图已经闭眼时可关闭眨眼。
 
 ## Installation & Restore / 安装与还原
 

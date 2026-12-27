@@ -73,6 +73,8 @@ Only existing images are included. Export again after the pilot to include the s
 - Style and motif · `{manifest.pointer_style}` / `{manifest.motif}`
 """
 
+    guide_md += ("\nOther layouts in remaining/: quad1–4 (4+4+4+3) or dozen1–2 (12+3) reuse pilot poses. all17 uses 6×3 cells for all 17 poses plus the Normal blink at the end. No empty cells.\n"
+                 if language == "en" else "\nremaining/ 中的其他可选方案：quad1–4（4+4+4+3）、dozen1–2（12+3）保留试做动作，all17 用 6×3 重画全部 17 态加普通选择闭眼帧。不要留空格。\n")
     guide_md += ("\nAlternative after pilot approval: use remaining/rest15.md (5×3) or remaining/rest9.md (3×3) then remaining/rest6.md (3×2). These reuse poses 01 and 04. Choose one layout only.\n"
                  if language == "en" else "\n确认试做后也可以保留 01 和 04，改用 remaining/rest15.md 一张画完（5×3），或按顺序用 remaining/rest9.md（3×3）和 remaining/rest6.md（3×2）。只选其中一种方案。\n")
 

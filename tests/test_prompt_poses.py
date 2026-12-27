@@ -18,7 +18,7 @@ def test_all_poses_have_distinct_bilingual_choices_and_consistent_cards():
     manifest = ProjectManifest()
     assert list(POSES) == [s["key"] for s in manifest.states]
     assert len(POSES) == 17
-    for variant in (0, 1, 2):
+    for variant in range(4):
         choices = {k: min(variant, len(v) - 1) for k, v in POSES.items()}
         draft = prompt_draft(manifest, choices)
         cards = build_all_task_cards(draft, rework_state="Busy")
@@ -30,7 +30,7 @@ def test_all_poses_have_distinct_bilingual_choices_and_consistent_cards():
             poses = record["state_pose_overrides"]
             assert len(set(poses.values())) == 17
             for i, (key, options) in enumerate(POSES.items()):
-                assert len(options) >= 2
+                assert len(options) >= 4
                 text = getattr(options[choices[key]], lang)
                 assert poses[key] == text
                 assert text in cards["sheets"][f"sheet{i // 6 + 1}"][field]
@@ -44,7 +44,7 @@ def test_all_poses_have_distinct_bilingual_choices_and_consistent_cards():
             assert "48" in cards["pilot"][field]
 
 
-@pytest.mark.parametrize("bad", [{"Fake": 1}, {"Normal": True}, {"Busy": -1}, {"Working": 2},
+@pytest.mark.parametrize("bad", [{"Fake": 1}, {"Normal": True}, {"Busy": -1}, {"Working": len(POSES["Working"])},
                                  {"Busy": None}, {"Help": "1"}, ["Busy"]])
 def test_invalid_pose_choices_are_rejected(bad):
     with pytest.raises(ValueError):
@@ -62,7 +62,7 @@ def test_pose_selection_is_a_draft_and_respects_imported_projects(tmp_path):
     choices = {"Normal": 1, "Busy": 2}
     cards = svc.get_task_cards("test_pose", pose_choices=choices)
     assert custom not in cards["pilot"]["prompt_en"]
-    assert len(cards["pose_options"]["Busy"]) == 4
+    assert len(cards["pose_options"]["Busy"]) == 1 + len(POSES["Busy"])  # Imported pose plus four presets
     pack = svc.export_task_pack("test_pose", pose_choices=choices)
     with zipfile.ZipFile(pack["absolute_path"]) as z:
         for key, path in (("pilot", "01_pilot_2x1_prompt.md"), ("analysis", "00_character_analysis_prompt.md")):

@@ -9,6 +9,7 @@ and smooth clockwise spinner rotation for Working (#3) and Busy (#4).
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 from typing import Dict, List, Tuple
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -177,22 +178,35 @@ POINTER_HOTSPOTS_256: Dict[str, Tuple[float, float]] = {
 }
 
 
-POINTER_VERSION = 2
+POINTER_VERSION = 3
 
 
-def pointer_revision(key, style):
-    # Keep unchanged RC8 static cache entries usable for the original styles.
-    if key in ("Busy", "Precision", "HandWriting") or style in (
-            "pastel_bubble", "ink_brush", "neon_cyber", "crystal_gem"):
-        return {"pointer_version": POINTER_VERSION}
-    return {}
+def pointer_revision(key, style, layout=None):
+    if layout:
+        return {"pointer_version": POINTER_VERSION, "layout": layout}
+    if key == "Text" and style == "chibi_bold":
+        return {}
+    return {"pointer_version": POINTER_VERSION}
 
 
 def pointer_moves(state):
     return state["key"] in ("HandWriting", "Precision") or bool(state.get("animated_pointer"))
 
 
-def render_pointer_icon(
+def render_pointer_icon(state_key, palette, style_name="chibi_bold", motif="star",
+                        spinner_angle_deg=15.0, out_size=256):
+    # Only paint inputs belong in this bounded cache. Never cache a user's artwork.
+    colors = tuple((k, str(palette[k])) for k in ("outline","fill","accent","accent_dark","highlight") if k in palette)
+    image, hs = _cached_icon(state_key, colors, style_name, motif, spinner_angle_deg % 360, out_size)
+    return image.copy(), hs
+
+
+@lru_cache(maxsize=144)
+def _cached_icon(key, colors, style, motif, angle, size):
+    return _render_icon(key, dict(colors), style, motif, angle, size)
+
+
+def _render_icon(
     state_key: str,
     palette: Dict[str, object],
     style_name: str = "chibi_bold",
@@ -354,7 +368,14 @@ def render_pointer_icon(
 
     def draw_dbl_arrow(angle_deg, single_up=False):
         cx, cy = 256.0, 256.0
-        half, sh, hh, hl = 216.0, 34.0, 88.0, 102.0
+        # Preserve the tip coordinates and differentiate the neck and head profiles.
+        half = 216.
+        sh, hh, hl = {
+            "flat_clean": (24, 92, 86), "tech_sharp": (30, 100, 142),
+            "pixel_retro": (40, 80, 112), "pastel_bubble": (49, 96, 109),
+            "ink_brush": (20, 68, 145), "neon_cyber": (32, 107, 132),
+            "crystal_gem": (26, 84, 124)
+        }.get(style_name, (34, 88, 102))
         if single_up:
             raw = [(half, 0), (half - hl, -hh), (half - hl, -sh), (-half, -sh), (-half, sh), (half - hl, sh), (half - hl, hh)]
             rad = [16, 16, 6, 26, 26, 6, 16]
@@ -398,6 +419,20 @@ def render_pointer_icon(
             sy = (cy0 + cy1) * 0.5
             draw.rounded_rectangle([sx - sr - 5 * sc, sy - sr - 5 * sc, sx + sr + 5 * sc, sy + sr + 5 * sc], radius=int(8 * sc), fill=outline)
             draw.rounded_rectangle([sx - sr, sy - sr, sx + sr, sy + sr], radius=int(6 * sc), fill=accent)
+
+        # A recognizable cuff or palm detail away from the fingertip.
+        def at(x, y):
+            return ox + x*sc, oy + y*sc
+        if style_name in ("tech_sharp","neon_cyber"):
+            draw.line([at(142,288),at(205,348),at(256,348),at(311,294)], accent, int(24*sc))
+        elif style_name == "pastel_bubble":
+            for x,y,r in ((228,325,34),(177,286,16),(228,273,16),(279,286,16)):
+                draw.ellipse([at(x-r,y-r),at(x+r,y+r)], fill=accent)
+        elif style_name == "crystal_gem":
+            draw.polygon([at(224,262),at(275,311),at(224,360),at(173,311)], fill=accent, outline=outline, width=9)
+        elif style_name == "ink_brush":
+            draw.rectangle([at(192,273),at(261,345)], fill=accent)
+            draw.line([at(206,288),at(243,288),at(243,327),at(215,327)], fill=fill,width=9)
 
     if state_key == "Normal":
         draw_arrow(0, 0, 1.0)
@@ -479,7 +514,11 @@ def render_pointer_icon(
                                        rad if roundness >= 1 else 1, accent, outline, 10)
         draw.ellipse((226,226,286,286), fill=accent, outline=outline, width=11)
     elif state_key == "Text":
-        cx, cy, hh, sw, fw, fh, pad = 256, 256, 212, 36, 114, 62, stroke * 0.95
+        cx, cy, hh, pad = 256, 256, 212, stroke * .95
+        sw, fw, fh = {"flat_clean": (22,100,39), "ink_brush": (20,138,48),
+                      "pastel_bubble": (45,115,83), "pixel_retro": (38,97,60),
+                      "tech_sharp": (28,145,42), "neon_cyber": (24,124,54),
+                      "crystal_gem": (33,98,70)}.get(style_name, (36,114,62))
         r_c = int(26 * max(0.25, roundness))
         draw.rounded_rectangle([cx - sw - pad, cy - hh - pad, cx + sw + pad, cy + hh + pad], radius=r_c, fill=outline)
         draw.rounded_rectangle([cx - fw - pad, cy - hh - pad, cx + fw + pad, cy - hh + fh + pad], radius=r_c, fill=outline)
@@ -529,7 +568,9 @@ def render_pointer_icon(
         _draw_capsule(draw, pen(shine-41,-radius*.48), pen(shine+41,-radius*.48), 21,
                       (255,255,255,245))
     elif state_key == "Unavailable":
-        cx, cy, ro, ri, pad = 256, 256, 200, 134, stroke * 0.55
+        cx, cy, ro, pad = 256, 256, 200, stroke * .55
+        ri = {"flat_clean": 153, "ink_brush": 161, "tech_sharp": 119,
+              "pastel_bubble": 112, "crystal_gem": 124}.get(style_name, 134)
         draw.ellipse([cx - ro - pad, cy - ro - pad, cx + ro + pad, cy + ro + pad], fill=outline)
         draw.ellipse([cx - ro, cy - ro, cx + ro, cy + ro], fill=fill)
         draw.ellipse([cx - ri - pad, cy - ri - pad, cx + ri + pad, cy + ri + pad], fill=outline)
@@ -621,4 +662,18 @@ def render_pointer_icon(
 
     hx256, hy256 = POINTER_HOTSPOTS_256.get(state_key, (16.0, 16.0))
     scale_hs = out_size / float(MASTER_PTR)
+    # A rounded tip or a coarse pixel grid can erase the last bit of paint at the
+    # nominal contact. Extend only the outside contour, never relocate the hotspot.
+    if ((style_name == "pixel_retro" and state_key in ("Pin", "Person"))
+            or (style_name == "pastel_bubble" and state_key in ("Normal", "Help", "Working"))):
+        x, y = round(hx256 * scale_hs), round(hy256 * scale_hs)
+        radius = max(1, round(6 * scale_hs))
+        tip = Image.new("RGBA", img.size)
+        brush = ImageDraw.Draw(tip)
+        if pixel_grid:
+            brush.rectangle((x-radius, y, x+radius, y+2*radius), fill=outline)
+        else:
+            brush.polygon([(x-1, y-1), (x+radius*2, y+radius), (x, y+2*radius)], fill=outline)
+        tip.alpha_composite(img)
+        img = tip
     return img, (hx256 * scale_hs, hy256 * scale_hs)

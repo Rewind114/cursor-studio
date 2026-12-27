@@ -20,6 +20,25 @@ def get_ratio_preset(preset_letter: str) -> Dict[str, object]:
     return presets[key]
 
 
+LAYOUT_LIMITS = {"pointer": (65, 135), "character": (45, 125), "x": (0, 100),
+                 "y": (0, 100), "gap": (-25, 25), "effect": (0, 100)}
+
+
+def checked_layout(layout):
+    if not isinstance(layout, dict) or layout.keys() - LAYOUT_LIMITS.keys():
+        raise ValueError("Unknown cursor layout")
+    for key, value in layout.items():
+        low, high = LAYOUT_LIMITS[key]
+        if type(value) is not int or not low <= value <= high:
+            raise ValueError("Invalid layout control")
+    return layout.copy()
+
+
+def pointer_width(preset, layout, canvas=256):
+    ratio = (layout or {}).get("pointer", 100)/100
+    return max(16, round(preset["pointer_px_256"]*ratio*canvas/256))
+
+
 def compose_cursor_frame(
     pointer_img: Image.Image,
     pointer_hs_local: Tuple[float, float],
@@ -27,6 +46,7 @@ def compose_cursor_frame(
     preset_letter: str = "C",
     canvas_size: int = 256,
     anchor_box: Optional[Tuple[int, int, int, int]] = None,
+    layout: Optional[dict] = None,
 ) -> Tuple[Image.Image, Tuple[float, float]]:
     """
     Composite a pointer icon (top-left sub-box [0..P, 0..P]) ON TOP of a character sprite
@@ -35,7 +55,7 @@ def compose_cursor_frame(
     """
     preset = get_ratio_preset(preset_letter)
     sc = canvas_size / 256.0
-    ptr_box = max(16, int(round(int(preset["pointer_px_256"]) * sc)))
+    ptr_box = pointer_width(preset, layout, canvas_size)
     chi_h_target = max(32, int(round(int(preset["chibi_max_h_256"]) * sc)))
     anchor_x = float(preset["chibi_anchor_256"][0]) * sc
     anchor_bottom = float(preset["chibi_anchor_256"][1]) * sc
@@ -46,6 +66,8 @@ def compose_cursor_frame(
     # Across a loop use the unanimated artwork. A drifting particle must not move the pivot.
     bbox = anchor_box or chibi_img.getbbox()
     if bbox:
+        if layout:
+            chi_h_target = min(round(canvas_size*.9), chi_h_target*layout.get("character", 100)/100)
         # Preserve consistent square scale using sprite's inner usable box (90% of square)
         src_sz = chibi_img.size[0]
         chi_scale = chi_h_target / (src_sz * 0.90)
@@ -57,6 +79,12 @@ def compose_cursor_frame(
         b_bot = bbox[3] * chi_scale
         px = int(round(anchor_x - b_cx))
         py = int(round(anchor_bottom - b_bot))
+        if layout:
+            # Position the entire animation canvas, never a changing frame bbox.
+            room = max(0, canvas_size - nw)
+            gap = layout.get("gap", 0)*sc
+            px = round(max(0, min(room, (room*layout["x"]/100 if "x" in layout else px)+gap)))
+            py = round(max(0, min(room, (room*layout["y"]/100 if "y" in layout else py)+gap)))
         # Clamp mildly inside canvas bounds while preserving smooth motion headroom
         sx0 = max(0, -px)
         sy0 = max(0, -py)

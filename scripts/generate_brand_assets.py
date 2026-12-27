@@ -1,9 +1,9 @@
 """
-Generate 100% original, open-source-safe Cursor Studio brand visuals, 3 distinct demo mascots,
-real software-rendered showcase figures, and the RC9 Demo Themes archive.
+Generate original Cursor Studio brand visuals, five distinct demo mascots,
+real software-rendered showcase figures, and the RC10 Demo Themes archive.
 
 - Zero paid API calls, zero external downloads, zero private user images.
-- All outputs are deterministic, reproducible local renders from actual Cursor Studio pipelines.
+- Use only the synthetic samples below for temporary pipeline tests.
 """
 
 from __future__ import annotations
@@ -14,32 +14,31 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from cursor_studio.core.layout_engine import compose_cursor_frame, compose_pointer_only_frame
-from cursor_studio.core.live2d_animator import animate_sprite_frames, detect_eyes_universal
+from cursor_studio.core.live2d_animator import detect_eyes_universal
 from cursor_studio.core.pointer_engine import render_pointer_icon
+from cursor_studio.core.preview_builder import compute_gif_frame_durations_ms
 from cursor_studio.core.quick_variants import generate_demo_mascot_image
 from cursor_studio.services import StudioService
 
 
 def _load_font(size: int, bold: bool = False) -> ImageFont.ImageFont:
     candidates = [
-        "C:/Windows/Fonts/msyhbd.ttc" if bold else "C:/Windows/Fonts/msyh.ttc",
-        "C:/Windows/Fonts/segoeuib.ttf" if bold else "C:/Windows/Fonts/segoeui.ttf",
-        "C:/Windows/Fonts/arialbd.ttf" if bold else "C:/Windows/Fonts/arial.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "segoeuib.ttf" if bold else "segoeui.ttf",
+        "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf",
     ]
     for fp in candidates:
-        if Path(fp).is_file():
-            try:
-                return ImageFont.truetype(fp, size)
-            except Exception:
-                continue
+        try:
+            return ImageFont.truetype(fp, size)
+        except OSError:
+            continue
     return ImageFont.load_default()
 
 
@@ -128,7 +127,7 @@ def generate_logo_and_ico() -> None:
 
 
 # ----------------------------------------------------------------------
-# 2. Three Distinct Original Open-Source Demo Mascots (512x512 RGBA)
+# 2. Original demo mascots (512x512 RGBA)
 # ----------------------------------------------------------------------
 def generate_pixelbot_image(out_path: Path, size: int = 512) -> Path:
     """Original Mascot #2: PixelBot — cute teal/ivory companion robot with dark visor & glowing amber eyes."""
@@ -253,19 +252,135 @@ def generate_mistyleaf_image(out_path: Path, size: int = 512) -> Path:
     return out_path
 
 
-def ensure_three_original_mascots() -> Dict[str, Path]:
+def generate_ink_finch(out_path: Path) -> Path:
+    """Ink Finch. Tapered brush strokes, wet washes and a vermilion scarf."""
+    rng = np.random.default_rng(463)
+    side = 1024
+    im = Image.new("RGBA", (side, side))
+    d = ImageDraw.Draw(im)
+    ink, paper = "#19262c", "#fff9e9"
+
+    def stroke(path, widths, color):
+        # Quadratic brush path with pressure at either end and at its middle.
+        controls = np.asarray(path)
+        for t in np.linspace(0, 1, 320):
+            x, y = 2 * (np.array([(1-t)**2, 2*t*(1-t), t*t]) @ controls)
+            r = np.interp(t, [0, .5, 1], widths) * rng.uniform(.94, 1.04)
+            d.ellipse((x-r, y-r, x+r, y+r), fill=color)
+
+    def oval(box, color, width=0):
+        d.ellipse(tuple(c * 2 for c in box), fill=color, outline=ink if width else None, width=2*width)
+
+    # Split tail, tiny toes and rounded breast.
+    for offset in (0, 40):
+        stroke([(302, 377), (392, 433), (464, 332+offset)], [41, 36, 1], ink)
+    for x in (210, 290):
+        stroke([(x, 418), (x, 458), (x-29, 469)], [5, 13, 1], ink)
+        stroke([(x, 435), (x+1, 455), (x+15, 467)], [4, 9, 1], ink)
+    oval([120, 231, 386, 445], paper, 8)
+    stroke([(188, 403), (266, 445), (336, 374)], [3, 33, 0], "#ccd3cc")
+    for x, sign in ((158, -1), (354, 1)):
+        stroke([(x, 265), (x+sign*20, 346), (x+sign*79, 386)], [26, 83, 2], ink)
+        for k in (0, 1, 2):
+            stroke([(x, 313+k*10), (x+sign*14, 350+k*11), (x+sign*62, 374+k*14)],
+                   [4, 22-k*5, 0], ("#637175", "#434e53", "#243036")[k])
+    stroke([(170, 301), (273, 381), (357, 297)], [15, 47, 19], "#b43525")
+    stroke([(180, 302), (72, 288), (38, 368)], [9, 52, 1], "#dd4927")
+    stroke([(184, 309), (131, 323), (76, 412)], [6, 38, 3], "#aa3426")
+    # Windblown crest and dry brush tips.
+    for x, y, width in ((158, 24, 30), (205, 40, 24), (314, 33, 41), (358, 61, 16)):
+        stroke([(251, 126), (244, 85), (x, y)], [20, width, 0], ink)
+    oval([89, 79, 420, 323], ink)
+    stroke([(118, 184), (225, 26), (401, 167)], [9, 35, 0], "#3f5054")
+    oval([104, 142, 406, 316], paper)
+    stroke([(138, 142), (254, 247), (383, 133)], [5, 39, 1], ink)
+    for x in (181, 331):
+        oval([x-23, 205, x+23, 255], ink)
+        oval([x-12, 213, x+2, 227], "#ffffff")
+        offset = -32 if x < 256 else 32
+        oval([x+offset-22, 249, x+offset+22, 270], "#f5b094")
+    d.polygon([(464, 512), (512, 482), (560, 512), (512, 550)], fill="#cb562c", outline=ink, width=8)
+    for _ in range(48):
+        x, y = rng.normal((386, 121), (21, 24))
+        r = rng.uniform(.5, 4)
+        oval((x-r, y-r, x+r, y+r), ink)
+
+    # Grain and diffused ink density. Leave the transparent background untouched.
+    arr = np.asarray(im).copy()
+    wash = rng.integers(85, 172, (12, 12), dtype=np.uint8)
+    wash = np.asarray(Image.fromarray(wash).resize(im.size, Image.Resampling.BICUBIC))
+    value = arr[:, :, :3].astype(float)
+    grain = rng.normal(0, 12, wash.shape) + (wash.astype(float)-128) * .63
+    value += grain[:, :, None] * np.where(value < 145, 1., .27)
+    arr[:, :, :3] = np.where(arr[:, :, 3:] > 0, value.clip(0, 255), 0)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(arr).resize((512, 512), Image.Resampling.LANCZOS).save(out_path)
+    return out_path
+
+
+def generate_bit_bunny(out_path: Path) -> Path:
+    """Bit Bunny. Hand-set 32-pixel sprite with a mint handheld console."""
+    im = Image.new("RGBA", (32, 32))
+    d = ImageDraw.Draw(im)
+    dark, rim, fur, light = "#251946", "#8151a1", "#cfabef", "#fff5fd"
+    coral, gold, mint = "#f6819f", "#ffcd5a", "#5df6cb"
+    for x in (7, 19):
+        d.rectangle((x, 3, x+5, 11), dark)
+        d.rectangle((x+1, 2, x+4, 10), dark)
+        d.rectangle((x+1, 3, x+4, 10), fur)
+        d.rectangle((x+2, 4, x+3, 10), coral)
+    for y, half_width in enumerate((6, 8, 10, 11, 12, 12, 12, 12, 12, 12, 11, 10, 8, 7, 8, 8, 8, 8, 7), 9):
+        x = 16 - half_width
+        d.line((x, y, 31-x, y), dark)
+        if y > 9:
+            d.line((x+1, y, 30-x, y), rim if y >= 20 else fur)
+    d.rectangle((10, 13, 21, 20), light)
+    d.rectangle((7, 14, 24, 19), light)
+    for x in (10, 19):
+        d.rectangle((x, 14, x+2, 17), dark)
+        d.point((x, 14), light)
+        d.point((x+1, 17), rim)
+        cheek = x - 3 if x == 10 else x + 3
+        d.line((cheek, 18, cheek+2, 18), coral)
+    d.line((15, 18, 16, 18), dark)
+    for x in (9, 18):
+        d.rectangle((x, 26, x+4, 29), dark)
+        d.rectangle((x+1, 27, x+3, 28), light)
+    d.rectangle((10, 21, 21, 27), dark)
+    d.rectangle((11, 22, 20, 26), mint)
+    d.line((11, 26, 20, 26), "#3695a7")
+    d.line((13, 23, 13, 25), dark)
+    d.line((12, 24, 14, 24), dark)
+    d.point((18, 24), dark)
+    d.point((19, 23), coral)
+    for x in (7, 21):
+        d.rectangle((x, 22, x+3, 25), dark)
+        d.rectangle((x+1, 23, x+2, 24), light)
+    d.line((18, 10, 22, 10), gold)
+    d.line((20, 8, 20, 12), gold)
+    d.rectangle((19, 9, 21, 11), gold)
+    d.point((20, 10), light)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    im.resize((512, 512), Image.Resampling.NEAREST).save(out_path)
+    return out_path
+
+
+def ensure_original_mascots() -> Dict[str, Path]:
     ex_root = REPO_ROOT / "src" / "cursor_studio" / "data" / "examples"
     fox_p = ex_root / "demo_mascot" / "mascot_ref.png"
-    if not fox_p.is_file():
-        generate_demo_mascot_image(fox_p, size=512)
+    generate_demo_mascot_image(fox_p, size=512)
     robo_p = generate_pixelbot_image(ex_root / "demo_robo" / "robo_ref.png", size=512)
     sprite_p = generate_mistyleaf_image(ex_root / "demo_sprite" / "sprite_ref.png", size=512)
 
-    # Verify automatic eye detection works across ALL 3 distinct mascots!
+    ink_p = generate_ink_finch(ex_root / "demo_ink" / "ink_ref.png")
+    pixel_p = generate_bit_bunny(ex_root / "demo_pixel" / "pixel_ref.png")
+
     for label, p, hint in [
         ("Sunny Fox", fox_p, None),
         ("PixelBot", robo_p, None),
         ("Misty Leaf", sprite_p, None),
+        ("Ink Finch", ink_p, None),
+        ("Bit Bunny", pixel_p, None),
     ]:
         with Image.open(p) as im:
             eyes = detect_eyes_universal(im.resize((256, 256), Image.Resampling.LANCZOS), eye_hint_rgb=hint)
@@ -273,20 +388,26 @@ def ensure_three_original_mascots() -> Dict[str, Path]:
         if len(eyes) != 2:
             raise RuntimeError(f"Expected 2 auto-detected eyes for original mascot '{label}', got {eyes}")
 
-    return {"fox": fox_p, "robo": robo_p, "sprite": sprite_p}
+    return {"fox": fox_p, "robo": robo_p, "sprite": sprite_p, "ink": ink_p, "pixel": pixel_p}
 
 
 # ----------------------------------------------------------------------
 # 3. Run Real Cursor Studio Pipelines & Render Real Showcase Figures
 # ----------------------------------------------------------------------
-def _build_full_demo_project(svc: StudioService, name: str, mascot_key: str) -> Path:
-    svc.run_offline_demo(
+def _build_full_demo_project(svc: StudioService, name: str, source: Path, style: str, motif: str) -> Path:
+    # Only explicitly marked synthetic projects may simulate approvals.
+    if svc.projects_root.name != "synthetic_demos" or svc.project_dir(name).exists():
+        raise RuntimeError("Expected a fresh synthetic demo in the temporary workspace.")
+    print(f"[BUILD] {name}", flush=True)
+    svc.run_quick_single_image(
         project_name=name,
-        mascot=mascot_key,
+        image_path=source,
+        pointer_style=style,
+        motif=motif,
+        animated=True,
         presets=["C"],
         platforms=["windows", "macos"],
-        include_pointer_only=(mascot_key == "demo_mascot"),
-        overwrite=True,
+        include_pointer_only=(name == "sunny_fox"),
     )
     svc.approve_stage(name, "planned", confirmed=True)
     svc.advance_quick(name)
@@ -295,94 +416,171 @@ def _build_full_demo_project(svc: StudioService, name: str, mascot_key: str) -> 
     svc.approve_stage(name, "static_approved", confirmed=True)
     svc.advance_quick(name)
     svc.approve_stage(name, "animated_approved", confirmed=True)
-    svc.advance_quick(name)
-    v = svc.verify_project(name)
+    v = svc.advance_quick(name)["verification"]
     if not v["overall_passed"]:
         raise RuntimeError(f"Demo project {name} failed verification: {v}")
+    print(f"[OK] Verified {name}", flush=True)
     return svc.project_dir(name)
+
+
+# Load real composed previews
+def load_img(path: Path, sz: int) -> Image.Image:
+    with Image.open(path) as im:
+        return im.convert("RGBA").resize((sz, sz), Image.Resampling.LANCZOS)
+
+
+def render_fox_examples(docs_assets: Path, p_fox: Path, palette: dict) -> None:
+    """Rebuild the proportion comparison and animated preview from rendered frames."""
+    f_h2 = _load_font(24, bold=True)
+    f_sm = _load_font(14)
+    f_xs = _load_font(12)
+    # ---- E. A-E Five-Tier Size Ratio Comparison + PointerOnly ----
+    sz_im = Image.new("RGB", (1120, 300), (255, 255, 255))
+    szd = ImageDraw.Draw(sz_im)
+    szd.text((24, 16), "Five Character-to-Pointer Ratio Presets (A–E) + Pointer-Only Mode", font=f_h2, fill=(29, 32, 56))
+    ptr_norm, hs_norm = render_pointer_icon("Normal", palette, style_name="chibi_bold", motif="star", out_size=256)
+    fox_sp = load_img(p_fox / "stickers_static" / "01_Normal.png", 512)
+    tiers = [
+        ("A · Mini pointer", "A"), ("B · Small pointer", "B"), ("C · Standard", "C"),
+        ("D · Large pointer", "D"), ("E · XL pointer", "E"), ("Pointer only", "PTR"),
+    ]
+    for idx, (lbl, code) in enumerate(tiers):
+        x0 = 24 + idx * 180
+        szd.rounded_rectangle([x0, 62, x0 + 166, 276], radius=14, fill=(247, 245, 239), outline=(224, 163, 59) if code == "C" else (220, 214, 200), width=3 if code == "C" else 2)
+        if code == "PTR":
+            comp, _ = compose_pointer_only_frame(ptr_norm, hs_norm, "Normal", canvas_size=256)
+        else:
+            comp, _ = compose_cursor_frame(ptr_norm, hs_norm, fox_sp, preset_letter=code, canvas_size=256)
+        c_small = comp.resize((136, 136), Image.Resampling.LANCZOS)
+        sz_im.paste(c_small, (x0 + 15, 76), c_small)
+        szd.text((x0 + 18, 226), lbl, font=f_sm, fill=(29, 32, 56))
+        if code == "C":
+            szd.text((x0 + 18, 248), "Recommended", font=f_xs, fill=(199, 123, 22))
+    sz_im.save(docs_assets / "size-comparison.png", "PNG", optimize=True)
+
+    # ---- G. Simulated Animated Cursor Demo GIF (lightweight, clearly labeled simulated preview) ----
+    demo_frames: List[Image.Image] = []
+    fox_anim_dir = p_fox / "previews" / "anim_frames_c"
+    anim_norm = [load_img(fox_anim_dir / "Normal" / f"f_{i:02d}.png", 88) for i in range(24)]
+    anim_link = [load_img(fox_anim_dir / "Link" / f"f_{i:02d}.png", 88) for i in range(24)]
+    anim_busy = [load_img(fox_anim_dir / "Busy" / f"f_{i:02d}.png", 88) for i in range(24)]
+    anim_text = [load_img(fox_anim_dir / "Text" / f"f_{i:02d}.png", 88) for i in range(24)]
+
+    W_g, H_g = 640, 366
+    for i in range(24):
+        fr = Image.new("RGBA", (W_g, H_g), (244, 246, 250, 255))
+        fd = ImageDraw.Draw(fr)
+        # Simulated desktop window header
+        fd.rectangle([0, 0, W_g, 38], fill=(29, 32, 56, 255))
+        fd.text((16, 10), "Cursor Studio — Simulated Animated Cursor Preview (24f @ 12 FPS)", font=f_sm, fill=(255, 250, 236, 255))
+        # Simulated UI targets
+        fd.rounded_rectangle([26, 62, 294, 164], radius=14, fill=(255, 255, 255, 255), outline=(212, 218, 232, 255), width=2)
+        fd.text((42, 76), "Normal & Hover Target", font=f_sm, fill=(40, 46, 70, 255))
+        fd.rounded_rectangle([42, 112, 180, 146], radius=10, fill=(223, 169, 63, 255))
+        fd.text((64, 121), "Link Button", font=f_sm, fill=(29, 32, 56, 255))
+
+        fd.rounded_rectangle([326, 62, 614, 164], radius=14, fill=(28, 33, 52, 255), outline=(76, 88, 128, 255), width=2)
+        fd.text((344, 76), "Dark Surface & Busy State", font=f_sm, fill=(236, 240, 255, 255))
+        fd.rounded_rectangle([344, 112, 564, 146], radius=10, fill=(46, 54, 84, 255), outline=(104, 118, 168, 255), width=1)
+        fd.text((360, 121), "Rendering 24-frame loop...", font=f_sm, fill=(196, 208, 240, 255))
+
+        fd.rounded_rectangle([26, 194, 614, 354], radius=14, fill=(255, 255, 255, 255), outline=(212, 218, 232, 255), width=2)
+        fd.text((42, 207), "Sunny Fox   /   Four cursor states", font=f_sm, fill=(40, 46, 70, 255))
+        fr.alpha_composite(anim_norm[i], (52, 233))
+        fr.alpha_composite(anim_link[i], (196, 233))
+        fr.alpha_composite(anim_busy[i], (340, 233))
+        fr.alpha_composite(anim_text[i], (484, 233))
+        for lx, ltxt in [(96, "Normal"), (240, "Link"), (384, "Busy"), (528, "Text")]:
+            fd.text((lx, 336), ltxt, font=f_sm, anchor="mm", fill=(64, 72, 100, 255))
+
+        # Animated moving cursor across top two panes
+        t = i / 24.0
+        cx = int(115 + 310 * (0.5 - 0.5 * math.cos(2 * math.pi * t)))
+        cy = int(98 + 7 * math.sin(4 * math.pi * t))
+        cur_mov = anim_link[i] if cx < 250 else anim_busy[i]
+        fr.alpha_composite(cur_mov, (cx, cy))
+        demo_frames.append(fr.convert("RGB"))
+
+    # A common palette prevents the stationary UI colors from flickering.
+    palette_strip = Image.new("RGB", (W_g, H_g*4))
+    for i, frame in enumerate(demo_frames[::6]):
+        palette_strip.paste(frame, (0, i*H_g))
+    colors = palette_strip.quantize(colors=256)
+    demo_frames = [fr.quantize(palette=colors, dither=Image.Dither.NONE) for fr in demo_frames]
+
+    demo_frames[0].save(
+        docs_assets / "demo.gif",
+        save_all=True,
+        append_images=demo_frames[1:],
+        duration=compute_gif_frame_durations_ms(24, 12),
+        loop=0,
+        optimize=True,
+    )
+
+
+def render_banner(docs_assets: Path, projects: tuple[Path, ...]) -> None:
+    """Show the five real C-preset cursors on the project masthead."""
+    image = Image.new("RGB", (1280, 310), "#212748")
+    d = ImageDraw.Draw(image)
+    gold, white, soft = "#ffd986", "#fffbf0", "#c3ceeb"
+    d.rounded_rectangle((16, 16, 1263, 293), radius=26, outline="#9a7950", width=2)
+    logo = render_logo_png(102)
+    image.paste(logo, (44, 49), logo)
+    d.text((161, 56), "Cursor Studio", font=_load_font(50, True), fill=white)
+    d.text((163, 122), "Animated cursors and stickers", font=_load_font(21, True), fill=gold)
+    d.text((50, 183), "One character. Seventeen cursor states.", font=_load_font(23, True), fill=white)
+    d.text((50, 228), "Windows  /  macOS     ·     Offline     ·     MIT", font=_load_font(19), fill=soft)
+    d.line([(560, 57), (560, 253)], fill="#515b84", width=2)
+    labels = ("Sunny Fox", "PixelBot", "Misty Leaf", "Ink Finch", "Bit Bunny")
+    keys = ("Normal", "Working", "Link", "Help", "Move")
+    for i, (project, label, key) in enumerate(zip(projects, labels, keys)):
+        x = 644 + i * 134
+        pointer = load_img(project / "previews" / "static_composed" / f"{key}.png", 112)
+        image.paste(pointer, (x-56, 72), pointer)
+        d.text((x, 218), label, font=_load_font(18, True), fill=white, anchor="mm")
+        d.text((x, 245), key, font=_load_font(14), fill=soft, anchor="mm")
+    image.save(docs_assets / "banner.png", "PNG", optimize=True)
 
 
 def generate_showcase_assets_and_demo_themes(mascots: Dict[str, Path]) -> None:
     docs_assets = REPO_ROOT / "docs" / "assets"
     docs_assets.mkdir(parents=True, exist_ok=True)
-    rc9_dir = REPO_ROOT / "dist" / "rc9"
-    rc9_dir.mkdir(parents=True, exist_ok=True)
+    rc10_dir = REPO_ROOT / "dist" / "rc10"
+    rc10_dir.mkdir(parents=True, exist_ok=True)
 
-    f_h1 = _load_font(44, bold=True)
     f_h2 = _load_font(24, bold=True)
     f_md = _load_font(18, bold=True)
     f_sm = _load_font(14, bold=False)
     f_xs = _load_font(12, bold=False)
 
-    with tempfile.TemporaryDirectory(prefix="cs_brand_") as tmp_s:
+    with tempfile.TemporaryDirectory(prefix="cs_synthetic_brand_") as tmp_s:
         tmp = Path(tmp_s)
-        svc = StudioService(projects_root=tmp / "projects")
-        p_fox = _build_full_demo_project(svc, "sunny_fox", "demo_mascot")
-        p_robo = _build_full_demo_project(svc, "pixelbot", "demo_robo")
-        p_sprite = _build_full_demo_project(svc, "misty_leaf", "demo_sprite")
-
-        # The home selector previews the same three projects as the downloadable examples.
-        for project, key in ((p_fox, "demo_mascot"), (p_robo, "demo_robo"), (p_sprite, "demo_sprite")):
+        svc = StudioService(projects_root=tmp / "synthetic_demos")
+        p_fox = _build_full_demo_project(svc, "sunny_fox", mascots["fox"], "chibi_bold", "star")
+        p_robo = _build_full_demo_project(svc, "pixelbot", mascots["robo"], "tech_sharp", "diamond")
+        p_sprite = _build_full_demo_project(svc, "misty_leaf", mascots["sprite"], "flat_clean", "petal")
+        p_ink = _build_full_demo_project(svc, "ink_finch", mascots["ink"], "ink_brush", "petal")
+        p_pixel = _build_full_demo_project(svc, "bit_bunny", mascots["pixel"], "neon_cyber", "diamond")
+        projects = (p_fox, p_robo, p_sprite, p_ink, p_pixel)
+        for project, label in zip(projects, ("fox", "robo", "sprite", "ink", "pixel")):
+            key = mascots[label].parent.name
             (REPO_ROOT / "src/cursor_studio/web/static" / (key + ".gif")).write_bytes(
                 (project / "stickers_animated/01_Normal.gif").read_bytes()
             )
 
-        # Load real composed previews
-        def load_img(path: Path, sz: int) -> Image.Image:
-            with Image.open(path) as im:
-                return im.convert("RGBA").resize((sz, sz), Image.Resampling.LANCZOS)
+        render_banner(docs_assets, projects)
 
-        # ---- A. Banner (1280x400) ----
-        banner = Image.new("RGBA", (1280, 400), (26, 31, 56, 255))
-        bd = ImageDraw.Draw(banner)
-        # Subtle diagonal gradient bands
-        for y in range(400):
-            r = int(24 + 14 * y / 400)
-            g = int(28 + 20 * y / 400)
-            b = int(52 + 34 * y / 400)
-            bd.line([(0, y), (1280, y)], fill=(r, g, b, 255))
-        bd.rounded_rectangle([18, 18, 1262, 382], radius=24, outline=(224, 163, 59, 170), width=3)
-
-        f_sub = _load_font(20, bold=True)
-        logo128 = render_logo_png(124)
-        banner.alpha_composite(logo128, (54, 62))
-        bd.text((204, 66), "Cursor Studio", font=f_h1, fill=(255, 251, 240, 255))
-        bd.text((206, 128), "Turn your favorite character into an animated cursor.", font=f_sub, fill=(246, 210, 122, 255))
-        bd.text((56, 214), "Single Image or Any AI  ·  17 Cursor States  ·  24-Frame 2D Animation", font=f_md, fill=(214, 222, 244, 255))
-        bd.text((56, 248), "Windows (.ani) & macOS (.cape)  ·  Transparent PNG/GIF Stickers  ·  100% Offline-First", font=f_sm, fill=(176, 188, 220, 255))
-
-        # Feature pills
-        pills = ["Zero API Key", "Zero Node.js", "Windows Portable EXE", "MIT Open Source"]
-        px_cur = 56
-        for pl in pills:
-            w_p = len(pl) * 9 + 26
-            bd.rounded_rectangle([px_cur, 298, px_cur + w_p, 334], radius=16, fill=(46, 56, 96, 255), outline=(224, 163, 59, 200), width=2)
-            bd.text((px_cur + 13, 307), pl, font=f_sm, fill=(255, 246, 222, 255))
-            px_cur += w_p + 12
-
-        # Right showcase trio (real rendered cursors from all 3 original mascots)
-        showcase_cards = [
-            ("Sunny Fox", p_fox / "previews" / "static_composed" / "Normal.png", p_fox / "previews" / "static_composed" / "Busy.png"),
-            ("PixelBot", p_robo / "previews" / "static_composed" / "Normal.png", p_robo / "previews" / "static_composed" / "Working.png"),
-            ("Misty Leaf", p_sprite / "previews" / "static_composed" / "Normal.png", p_sprite / "previews" / "static_composed" / "Link.png"),
-        ]
-        for idx, (label, c1, c2) in enumerate(showcase_cards):
-            cx0 = 758 + idx * 162
-            bd.rounded_rectangle([cx0, 52, cx0 + 148, 348], radius=18, fill=(38, 46, 82, 245), outline=(102, 118, 174, 180), width=2)
-            banner.alpha_composite(load_img(c1, 112), (cx0 + 18, 70))
-            banner.alpha_composite(load_img(c2, 100), (cx0 + 24, 194))
-            bd.text((cx0 + 28, 312), label, font=f_sm, fill=(248, 244, 232, 255))
-        banner.convert("RGB").save(docs_assets / "banner.png", "PNG", optimize=True)
-
-        # ---- B. Before & After (3 original mascots: input -> cursors + stickers) ----
-        ba = Image.new("RGB", (1160, 620), (246, 243, 235))
+        # ---- B. Before & After (original mascots: input -> cursors + stickers) ----
+        ba = Image.new("RGB", (1160, 954), (246, 243, 235))
         bad = ImageDraw.Draw(ba)
         bad.text((28, 20), "From 1 Reference Image to Full Animated Cursor Themes & Stickers", font=f_h2, fill=(29, 32, 56))
-        bad.text((28, 54), "All 3 examples below are 100% original offline demo assets rendered directly by Cursor Studio.", font=f_sm, fill=(104, 107, 125))
+        bad.text((28, 54), "Five original characters, rendered offline by Cursor Studio.", font=f_sm, fill=(104, 107, 125))
         rows_data = [
             ("Sunny Fox (Chibi Bold)", mascots["fox"], p_fox, ["Normal", "Help", "Busy", "Link"]),
             ("PixelBot (Tech Sharp)", mascots["robo"], p_robo, ["Normal", "Working", "Move", "Precision"]),
             ("Misty Leaf (Flat Clean)", mascots["sprite"], p_sprite, ["Normal", "Text", "Pin", "Person"]),
+            ("Ink Finch (Ink Brush)", mascots["ink"], p_ink, ["Normal", "Help", "Busy", "Text"]),
+            ("Bit Bunny (Neon Cyber)", mascots["pixel"], p_pixel, ["Normal", "Move", "Pin", "Link"]),
         ]
         for r_idx, (title, ref_p, pdir, keys) in enumerate(rows_data):
             y0 = 94 + r_idx * 170
@@ -433,35 +631,10 @@ def generate_showcase_assets_and_demo_themes(mascots: Dict[str, Path]) -> None:
             sd.text((x0 + 12, y0 + 118), f"#{st['id']:02d} {st['key']}", font=f_xs, fill=(52, 56, 78))
         stk_canvas.save(docs_assets / "sticker-showcase.png", "PNG", optimize=True)
 
-        # ---- E. A-E Five-Tier Size Ratio Comparison + PointerOnly ----
-        sz_im = Image.new("RGB", (1120, 300), (255, 255, 255))
-        szd = ImageDraw.Draw(sz_im)
-        szd.text((24, 16), "Five Character-to-Pointer Ratio Presets (A–E) + Pointer-Only Mode", font=f_h2, fill=(29, 32, 56))
-        pal_fox = m_fox["palette"]
-        ptr_norm, hs_norm = render_pointer_icon("Normal", pal_fox, style_name="chibi_bold", motif="star", out_size=256)
-        fox_sp = load_img(p_fox / "stickers_static" / "01_Normal.png", 512)
-        tiers = [
-            ("A (31% Mini)", "A"), ("B (39% Small)", "B"), ("C (47% Standard)", "C"),
-            ("D (55% Large)", "D"), ("E (63% XL)", "E"), ("PointerOnly", "PTR"),
-        ]
-        for idx, (lbl, code) in enumerate(tiers):
-            x0 = 24 + idx * 180
-            szd.rounded_rectangle([x0, 62, x0 + 166, 276], radius=14, fill=(247, 245, 239), outline=(224, 163, 59) if code == "C" else (220, 214, 200), width=3 if code == "C" else 2)
-            if code == "PTR":
-                comp, _ = compose_pointer_only_frame(ptr_norm, hs_norm, "Normal", canvas_size=256)
-            else:
-                comp, _ = compose_cursor_frame(ptr_norm, hs_norm, fox_sp, preset_letter=code, canvas_size=256)
-            c_small = comp.resize((136, 136), Image.Resampling.LANCZOS)
-            sz_im.paste(c_small, (x0 + 15, 76), c_small)
-            szd.text((x0 + 18, 226), lbl, font=f_sm, fill=(29, 32, 56))
-            if code == "C":
-                szd.text((x0 + 18, 248), "Recommended", font=f_xs, fill=(199, 123, 22))
-        sz_im.save(docs_assets / "size-comparison.png", "PNG", optimize=True)
-
         # ---- F. Light vs Dark Desktop Background Comparison ----
         bg_cmp = Image.new("RGB", (1040, 340), (246, 243, 235))
         bgd = ImageDraw.Draw(bg_cmp)
-        bgd.text((24, 14), "Light & Dark Desktop Contrast Check (48px, 64px & 128px Real Renders)", font=f_h2, fill=(29, 32, 56))
+        bgd.text((24, 14), "Light & Dark Desktop Contrast Check (48px, 64px & 104px Previews)", font=f_h2, fill=(29, 32, 56))
         bgd.rounded_rectangle([24, 56, 508, 316], radius=16, fill=(248, 249, 252), outline=(210, 215, 226), width=2)
         bgd.rounded_rectangle([532, 56, 1016, 316], radius=16, fill=(24, 28, 42), outline=(66, 76, 110), width=2)
         bgd.text((44, 70), "Light Desktop Backdrop", font=f_md, fill=(32, 36, 56))
@@ -481,78 +654,34 @@ def generate_showcase_assets_and_demo_themes(mascots: Dict[str, Path]) -> None:
                     bg_cmp.paste(img_s, (px, py), img_s)
         bg_cmp.save(docs_assets / "background-comparison.png", "PNG", optimize=True)
 
-        # ---- G. Simulated Animated Cursor Demo GIF (lightweight, clearly labeled simulated preview) ----
-        demo_frames: List[Image.Image] = []
-        fox_anim_dir = p_fox / "previews" / "anim_frames_c"
-        anim_norm = [load_img(fox_anim_dir / "Normal" / f"f_{i:02d}.png", 88) for i in range(24)]
-        anim_link = [load_img(fox_anim_dir / "Link" / f"f_{i:02d}.png", 88) for i in range(24)]
-        anim_busy = [load_img(fox_anim_dir / "Busy" / f"f_{i:02d}.png", 88) for i in range(24)]
-        anim_text = [load_img(fox_anim_dir / "Text" / f"f_{i:02d}.png", 88) for i in range(24)]
+        render_fox_examples(docs_assets, p_fox, m_fox["palette"])
 
-        W_g, H_g = 640, 340
-        for i in range(24):
-            fr = Image.new("RGBA", (W_g, H_g), (244, 246, 250, 255))
-            fd = ImageDraw.Draw(fr)
-            # Simulated desktop window header
-            fd.rectangle([0, 0, W_g, 38], fill=(29, 32, 56, 255))
-            fd.text((16, 10), "Cursor Studio — Simulated Animated Cursor Preview (24f @ 12 FPS)", font=f_sm, fill=(255, 250, 236, 255))
-            # Simulated UI targets
-            fd.rounded_rectangle([26, 62, 294, 164], radius=14, fill=(255, 255, 255, 255), outline=(212, 218, 232, 255), width=2)
-            fd.text((42, 76), "Normal & Hover Target", font=f_sm, fill=(40, 46, 70, 255))
-            fd.rounded_rectangle([42, 112, 180, 146], radius=10, fill=(223, 169, 63, 255))
-            fd.text((64, 121), "Link Button", font=f_sm, fill=(29, 32, 56, 255))
-
-            fd.rounded_rectangle([326, 62, 614, 164], radius=14, fill=(28, 33, 52, 255), outline=(76, 88, 128, 255), width=2)
-            fd.text((344, 76), "Dark Surface & Busy State", font=f_sm, fill=(236, 240, 255, 255))
-            fd.rounded_rectangle([344, 112, 564, 146], radius=10, fill=(46, 54, 84, 255), outline=(104, 118, 168, 255), width=1)
-            fd.text((360, 121), "Rendering 24-frame loop...", font=f_sm, fill=(196, 208, 240, 255))
-
-            fd.rounded_rectangle([26, 186, 614, 318], radius=14, fill=(255, 255, 255, 255), outline=(212, 218, 232, 255), width=2)
-            fd.text((42, 198), "Live 24-Frame Procedural States (Real Rendered Frames)", font=f_sm, fill=(40, 46, 70, 255))
-            fr.alpha_composite(anim_norm[i], (52, 224))
-            fr.alpha_composite(anim_link[i], (196, 224))
-            fr.alpha_composite(anim_busy[i], (340, 224))
-            fr.alpha_composite(anim_text[i], (484, 224))
-            for lx, ltxt in [(68, "Normal"), (222, "Link"), (364, "Busy"), (512, "Text")]:
-                fd.text((lx, 300), ltxt, font=f_xs, fill=(100, 106, 128, 255))
-
-            # Animated moving cursor across top two panes
-            t = i / 24.0
-            cx = int(115 + 310 * (0.5 - 0.5 * math.cos(2 * math.pi * t)))
-            cy = int(105 + 16 * math.sin(4 * math.pi * t))
-            cur_mov = anim_link[i] if cx < 250 else anim_busy[i]
-            fr.alpha_composite(cur_mov, (cx, cy))
-            demo_frames.append(fr.convert("RGB").quantize(colors=128, method=Image.Quantize.MEDIANCUT))
-
-        demo_frames[0].save(
-            docs_assets / "demo.gif",
-            save_all=True,
-            append_images=demo_frames[1:],
-            duration=83,
-            loop=0,
-            optimize=True,
-        )
-
-        # ---- H. Build dist/rc9/Cursor-Studio-v1.0.0rc9-Demo-Themes.zip ----
-        demo_themes_zip = rc9_dir / "Cursor-Studio-v1.0.0rc9-Demo-Themes.zip"
+        # ---- H. Build dist/rc10/Cursor-Studio-v1.0.0rc10-Demo-Themes.zip ----
+        demo_themes_zip = rc10_dir / "Cursor-Studio-v1.0.0rc10-Demo-Themes.zip"
         with zipfile.ZipFile(demo_themes_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=5) as zf:
-            for pname in ("sunny_fox", "pixelbot", "misty_leaf"):
+            for project in projects:
+                pname = project.name
                 pack_fn, pack_bytes, _ = svc.build_windows_theme_pack_zip(pname)
                 zf.writestr(f"Windows_Theme_Packs/{pack_fn}", pack_bytes)
                 mac_dir = svc.project_dir(pname) / "dist" / "macos"
                 for cp in sorted(mac_dir.glob("*.cape")):
                     zf.write(cp, arcname=f"macOS_Mousecape/{cp.name}")
+            zf.write(REPO_ROOT / "LICENSE", "LICENSE")
+            zf.write(REPO_ROOT / "ASSETS_LICENSE.md", "ASSETS_LICENSE.md")
             zf.writestr(
                 "README.txt",
                 (
-                    "Cursor Studio v1.0.0rc9 — Original Open-Source Demo Cursor Themes\n"
+                    "Cursor Studio v1.0.0rc10 — Original Open-Source Demo Cursor Themes\n"
                     "=================================================================\n\n"
                     "Included original demo characters (MIT / original procedural art):\n"
                     "  1. Sunny Fox (sunny_fox)  — Chibi Bold style, Animated C + PointerOnly\n"
                     "  2. PixelBot  (pixelbot)   — Tech Sharp style, Animated C\n"
-                    "  3. Misty Leaf (misty_leaf)— Flat Clean style, Animated C\n\n"
-                    "Windows: Extract any ZIP in Windows_Theme_Packs/ and double-click Install.bat.\n"
-                    "macOS:   Import any .cape file in macOS_Mousecape/ with Mousecape.\n"
+                    "  3. Misty Leaf (misty_leaf)— Flat Clean style, Animated C\n"
+                    "  4. Ink Finch (ink_finch)  — Ink Brush style, Animated C\n"
+                    "  5. Bit Bunny (bit_bunny)  — Neon Cyber style, Animated C\n\n"
+                    "Windows: Extract one ZIP in Windows_Theme_Packs/ and read its instructions.\n"
+                    "macOS: Import one .cape file in macOS_Mousecape/ with Mousecape.\n"
+                    "Applying a theme changes your cursor settings. Save the current theme first.\n"
                 ).encode("utf-8"),
             )
         print(f"[OK] Generated showcase assets in docs/assets/ and {demo_themes_zip.name} ({demo_themes_zip.stat().st_size:,} bytes)")
@@ -560,10 +689,12 @@ def generate_showcase_assets_and_demo_themes(mascots: Dict[str, Path]) -> None:
 
 def main() -> int:
     generate_logo_and_ico()
-    mascots = ensure_three_original_mascots()
-    # Sync canonical resources -> top-level mirrors immediately
-    from sync_resources import sync_all
-    sync_all()
+    mascots = ensure_original_mascots()
+    for source in mascots.values():
+        mirror = REPO_ROOT / "examples" / source.parent.name
+        mirror.mkdir(parents=True, exist_ok=True)
+        for item in (source, source.with_name("README.md")):
+            shutil.copy2(item, mirror / item.name)
     generate_showcase_assets_and_demo_themes(mascots)
     return 0
 

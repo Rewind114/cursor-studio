@@ -6,8 +6,8 @@ Security fixes are maintained on the latest active release line:
 
 | Version | Supported |
 |---|---|
-| `1.0.0rc9` (current candidate) | Yes |
-| `1.0.0rc1` – `1.0.0rc8` | No (upgrade to latest candidate) |
+| `1.0.0rc10` (local candidate) | Yes |
+| `1.0.0rc1` – `1.0.0rc9` | No (back up and upgrade to the current candidate) |
 
 ## 2. Security Boundaries of Cursor Studio
 
@@ -31,9 +31,11 @@ Security fixes are maintained on the latest active release line:
 ### External AI & Remote ComfyUI
 - Default `manual` mode makes zero outbound requests.
 - Remote `COMFYUI_URL` targets are never probed passively and require explicit `confirm_external_upload=True` (`--confirm-upload`), with same-origin redirect enforcement to block redirect-based exfiltration.
-- Paid API adapters (`gemini`, `openai_compat`) require explicit `confirm_paid=True` (`--confirm-paid`).
+- Paid API adapters (`gemini`, `openai_compat`) require explicit `confirm_paid=True` (`--confirm-paid`). Transferring images remotely requires separate `--confirm-upload` permission.
 
 ### Untrusted Files & Third-Party Theme Packs
+- Only open galleries and backups from trusted sources. A gallery contains executable browser code. Import a source backup through **My projects** into a new project name. The importer checks allowed file names, sizes and image formats. Review the results again before export.
+- Keep source backup ZIPs private. Use one of the bundled examples to reproduce problems. Share a minimal description with secrets, machine paths, artwork and tokens removed.
 - Only install `.ani` cursor themes, `.cape` files, or `Install.bat` packs from sources you trust.
 - Verify the included `SHA256SUMS` file before running a shared Windows theme pack.
 

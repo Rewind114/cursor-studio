@@ -15,6 +15,7 @@ Security hardening (RC6 Sec. 4.1):
 from __future__ import annotations
 
 import base64
+from cursor_studio.services import library
 import binascii
 import ipaddress
 import json
@@ -107,7 +108,7 @@ def _save_b64_temp(b64_data: str, filename: str = "upload.png") -> Path:
 
 # The portable launcher must not reopen an older UI, even when the package
 # version is the same (for example, a new build of a release candidate).
-WORKBENCH_REVISION = "2026-12-rc9-1"
+WORKBENCH_REVISION = "2026-12-rc10-1"
 
 
 class _WorkbenchServer(ThreadingHTTPServer):
@@ -373,6 +374,19 @@ def create_server(
                     if len(parts) == 3:
                         self._send_json(svc.get_project_status(parts[2]))
                         return
+                    if len(parts) == 4 and parts[3] == "thumbnail":
+                        self._send_bytes(library.thumbnail(svc, parts[2]), "image/png")
+                        return
+                    if len(parts) == 4 and parts[3] == "backup.zip":
+                        self._send_bytes(library.backup(svc, parts[2]), "application/zip", "CursorStudio-source.zip")
+                        return
+                    if len(parts) == 4 and parts[3] == "gallery.zip":
+                        from cursor_studio.services.gallery import export_gallery
+                        self._send_bytes(export_gallery(svc, parts[2]), "application/zip", "CursorStudio-gallery.zip")
+                        return
+                    if len(parts) == 5 and parts[3] == "rig":
+                        self._send_json(svc.rig_info(parts[2], parts[4]))
+                        return
                     if len(parts) == 4 and parts[3] == "verify":
                         self._send_json(svc.verify_project(parts[2]))
                         return
@@ -495,6 +509,10 @@ def create_server(
                 body = self._read_json()
                 body_read = True
 
+                if path == "/api/restore-work":
+                    self._send_json(library.restore(svc, str(body.get("name","")),
+                                                   base64.b64decode(body["data"], validate=True)))
+                    return
                 if is_shutdown:
                     if shutdown_cb is None:
                         self._send_json({"error": "Workbench shutdown endpoint is only enabled in portable app mode."}, status=HTTPStatus.FORBIDDEN)
@@ -703,6 +721,25 @@ def create_server(
                         return
                     if len(parts) == 4:
                         name, action = parts[2], parts[3]
+                        if action == "reveal" and body.get("confirm") is True:
+                            library.reveal(svc,name)
+                            self._send_json({"ok":True})
+                            return
+                        if action == "duplicate":
+                            self._send_json(library.restore(svc, str(body.get("name","")), library.backup(svc,name)))
+                            return
+                        if action == "layout-preview":
+                            png = svc.render_hotspot_preview_png(name,body["state"],layout=body["layout"])
+                            self._send_json({"image":base64.b64encode(png).decode("ascii")})
+                            return
+                        if action == "recommend-motion":
+                            self._send_json({"settings": svc.recommend_settings(name, body.get("mode"), body.get("drafts", {}))})
+                            return
+                        if action == "motion-preview" and body.get("atlas") is True:
+                            image, sheet = svc.preview_motion(name, body.get("state"), body.get("settings", {}), atlas=True)
+                            self._send_json({"image": base64.b64encode(image).decode("ascii"),
+                                             "atlas": base64.b64encode(sheet).decode("ascii")})
+                            return
                         if action == "motion-preview":
                             image = svc.preview_motion(name, body.get("state"), body.get("settings", {}))
                             self._send_json({"image": base64.b64encode(image).decode("ascii")})
@@ -742,10 +779,28 @@ def create_server(
                                 confirm_external_upload=body.get("confirm_external_upload", None),
                             ))
                             return
+                        if action == "material-audit":
+                            from cursor_studio.core.materials import audit_materials
+                            pdir = svc.project_dir(name)
+                            with svc._project_lock(name):
+                                manifest = ProjectManifest.load(pdir)
+                                audit = audit_materials({s["id"]: svc._sticker_path(pdir, s) for s in manifest.states})
+                            self._send_json(audit)
+                            return
+                        if action == "material-preview":
+                            from cursor_studio.core.materials import material_preview
+                            tmp = _save_b64_temp(body.get("image_b64", ""), body.get("filename", "sheet.png"))
+                            tmp_files.append(tmp)
+                            palette = ProjectManifest.load(svc.project_dir(name)).palette
+                            self._send_json(material_preview(tmp, palette, str(body["sheet_key"]),
+                                                             body.get("cleanup", "standard"), body.get("clean_green") is True))
+                            return
                         if action == "static-import":
                             tmp = _save_b64_temp(body.get("image_b64", ""), body.get("filename", "sheet.png"))
                             tmp_files.append(tmp)
                             self._send_json(svc.import_static_sheet(name, str(body["sheet_key"]), tmp,
+                                                                     cleanup=body.get("cleanup", "standard"),
+                                                                     cuts=body.get("cuts"),
                                                                      clean_green=body.get("clean_green") is True))
                             return
                         if action == "import-sprites":
@@ -766,6 +821,7 @@ def create_server(
                                 name,
                                 files_map,
                                 also_prepare_pilot=body.get("also_prepare_pilot") is True,
+                                cleanup=body.get("cleanup", "standard"),
                                 clean_green=body.get("clean_green") is True,
                             )
                             self._send_json(res)

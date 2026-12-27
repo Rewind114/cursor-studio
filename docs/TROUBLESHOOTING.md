@@ -5,6 +5,10 @@
 - **打不开工作台**　便携版会尝试其他端口。如果旧窗口仍显示旧版首页，请使用新启动的便携版自动打开的地址。命令行可以运行 `cursor-studio ui --port 7861`。重启后遇到 403，请刷新旧页面。
 - **打不开下一步**　先完成当前预览并明确确认。切换作品后可以从上次的步骤继续。
 - **找不到动画下载**　旧版作品缺少 GIF 摘要或文件被替换时，请重新生成并检查动画。需要时重新打包。
+- **旧作提示过期**　先保留原目录，在副本中从最早需要确认的预览开始重建。参阅[升级与备份](WORKFLOW.md#upgrade)。
+- **导入备份失败**　请选择「我的作品」导出的源文件 ZIP，并使用未占用的作品名。展板和主题包不能导入。备份上限为压缩后 32 MiB、解压后 96 MiB。超过上限请保留整个作品目录。
+- **展板没有动画**　先生成并确认动画，再重新下载离线展板。解压全部文件后打开 `index.html`。如果系统偏好减少动画，点播放。浏览器悬停时的指针始终是静态图。
+- **分割线穿过人物**　勾选导入前预览，放大画面，拖动线条避开手、头饰和道具。如果两个人物重叠，请分开绘制或单独替换。
 - **远程请求被拒绝**　图片传输和费用分别授权。只做本地创作时，保留默认模式即可。
 - **系统恢复失败**　保留备份和报错，按 [Windows 恢复说明](INSTALL_WINDOWS.md) 检查。报告问题时移除用户名、本机路径和密钥。
 
@@ -35,9 +39,16 @@ For an older project without GIF digests or a changed GIF, rebuild the animation
 
 ## 3. Animation, Eyes & Upgrades
 
-### "Fresh animated preview rebuild required" / Gate 4 invalidated after upgrading
-- Upgrading from an older Cursor Studio version (e.g. RC1–RC4) to RC6 updates the eye-detection and animation engine (`ANIMATION_ENGINE_VERSION = "v2"`).
-- Your existing static sprites and Gate 1–3 approvals are preserved. Simply click **Build 24-Frame Animation (Incremental)** in Step 4, review the refreshed animation preview, click **Approve Animation**, and repackage.
+### The preview needs rebuilding after an upgrade
+- RC10 changes pointer rendering and motion. Keep a complete copy of the original workspace and follow the [upgrade steps](WORKFLOW.md#upgrade).
+- Start at the earliest outdated preview. Check and approve the stills if required, build the animation, review it and package again. A restored source backup always starts with design review.
+
+### A source backup fails to import
+- Use a source ZIP from **My projects** and choose a new name. Galleries, sticker packs and theme packs cannot be imported as projects.
+- Limits are 32 MiB compressed and 96 MiB uncompressed. Keep the entire original folder for larger projects.
+
+### The offline gallery looks frozen
+- Build and approve the animation, download a new gallery, extract all files and open `index.html`. Click Play if reduced motion is enabled. Browser hover cursors stay static. Watch the enlarged view or use the frame controls.
 
 ### Stickers or cursor ZIP returns HTTP `409 Conflict`
 - Formal exports refuse to serve stale, incomplete, corrupted, or unapproved artifacts.
@@ -56,5 +67,5 @@ For an older project without GIF digests or a changed GIF, rebuild the animation
 ## 5. Optional External AI & Remote ComfyUI
 
 ### `ExternalUploadConfirmationRequiredError` (Exit code 2 / HTTP 403)
-- Your `COMFYUI_URL` points to a non-loopback (remote) host. Cursor Studio refuses to upload images to remote nodes without explicit authorization (`--confirm-upload` in CLI, or confirming the remote-host prompt in the Web UI).
+- A remote adapter needs explicit `--confirm-upload` permission to send reference images. Paid adapters also need separate `--confirm-paid` permission. These options belong to the CLI. Keep the default `manual` workflow for local editing.
 - If you intended to use a local ComfyUI instance, set `COMFYUI_URL=http://127.0.0.1:8188`.

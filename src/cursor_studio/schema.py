@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional, Set
 
 from cursor_studio.config import require_strict_bool_true
 from cursor_studio.core.live2d_animator import ANIMATION_ENGINE_VERSION
-from cursor_studio.core.motion import motion_settings
+from cursor_studio.core.motion import render_settings
 from cursor_studio.core.pointer_engine import POINTER_VERSION
 from cursor_studio.paths import get_presets_dir
 
@@ -240,7 +240,7 @@ class ProjectManifest:
 
     def uses_blink_file(self, key: str) -> bool:
         # Preserve the old six-cell blink file on disk when changing layouts.
-        return key != "Normal" or not self.sheet_layout or "sheet3" in self.raw_sheets
+        return key != "Normal" or not self.sheet_layout or "sheet3" in self.raw_sheets or "all17" in self.raw_sheets
 
     def compute_pilot_revision(self, project_dir: Path) -> str:
         anc = project_dir / "pilot" / "style_anchor.png"
@@ -264,6 +264,7 @@ class ProjectManifest:
             sticker_hashes[str(st["key"])] = sha256_file(sp)
         return sha256_dict({
             "stickers": sticker_hashes,
+            "layouts": [st.get("layout") for st in self.states],
             "pointer_version": POINTER_VERSION,
             "pointer_style": self.pointer_style,
             "motif": self.motif,
@@ -285,7 +286,7 @@ class ProjectManifest:
             if self.uses_blink_file(k) and blp.is_file():
                 blink_hashes[k] = sha256_file(blp)
             anim_specs[k] = {
-                **motion_settings(st),
+                **render_settings(st),
                 "animated_pointer": bool(st.get("animated_pointer")),
                 "eye_override": self.eye_overrides.get(k),
             }

@@ -82,6 +82,12 @@ def _state_by_ref(manifest: ProjectManifest, state_ref: str) -> Dict[str, Any]:
     raise ValueError(f"Unknown state reference '{state_ref}'. Use 1..17 or state key (e.g. Normal, Busy, Unavailable).")
 
 
+_IDENTITY_ZH = ("锁定发型与发色、眼型与瞳色、脸型、服装、配饰位置、标志特征、头身比例、描边与上色。"
+                "只改变情绪与表情、朝向、手势、姿态及指定手持物。")
+_IDENTITY_EN = ("Preserve hairstyle and color, eye shape and iris color, facial geometry, clothes, accessory placement, "
+                "signature features, proportions, linework and shading. Only vary emotion, expression, direction, gestures, pose and designated handheld props.")
+
+
 def build_character_analysis_card(manifest: ProjectManifest) -> TaskCard:
     """Task Card 0: Ask ANY multimodal AI to analyze source_ref and output validated design JSON."""
     schema_example_zh = json.dumps(
@@ -133,7 +139,7 @@ def build_character_analysis_card(manifest: ProjectManifest) -> TaskCard:
 3. `recommended_motif` 必须从以下 6 项选一：{', '.join(VALID_MOTIFS)}。
 4. `palette.chroma_bg` 必须避开角色自身主色，仅允许从 `#FF00FF`（品红）、`#00FF00`（纯绿）、`#00FFFF`（纯青）中选一。
 5. `palette` 颜色必须为标准 `#RRGGBB` 十六进制；`eye_hint_rgb` 为 `[R, G, B]` 0-255 整数数组，代表角色瞳孔主色。
-6. 先识别参考图中最有辨识度的三个特征，写进 `character_notes`。固定脸型、服装、配饰位置和配色。下面的星狐只是格式示例，按实际参考图改写角色和色板。
+6. 先识别参考图中最有辨识度的三个特征，写进 `character_notes`。{_IDENTITY_ZH}下面的星狐只是格式示例，按实际参考图改写角色和色板。
 7. `state_pose_overrides` 按下方 17 个英文键逐项填写。每项只写一个确定动作，沿用所选姿势，写清身体方向、双手位置、视线、嘴形和道具。道具可替换为角色自己的物品。没有手的角色用已有肢体或躯干表现动作，不增添肢体。
 8. 优先大头半身胸像，头部约占角色高度的 60%，胸下收口，双手和关键道具留在画内。瞳孔与睫毛清楚分开，眼角留白。情绪反差剧本：普通放松微笑，忙碌瞪眼惊呼；帮助偏头疑惑，精准眯眼专注；不可用皱眉拒绝，候选开怀庆祝。其余动作也用不同的眉形、视线和身体重心。尊重指定动作和原本闭眼的表情。
 9. 先检查 Normal（普通）和 Busy（忙碌）。两者至少在身体倾角、手臂外轮廓、眼神、嘴形四项中有三项不同。遮住道具和汗滴也要能认出忙碌。其余动作逐一排查，禁止只换道具、镜像或只改表情。
@@ -149,7 +155,7 @@ REQUIREMENTS:
 3. `recommended_motif` MUST be one of: {', '.join(VALID_MOTIFS)}.
 4. `palette.chroma_bg` MUST avoid the character's main colors and MUST be one of `#FF00FF`, `#00FF00`, or `#00FFFF`.
 5. All hex colors MUST be valid `#RRGGBB`; `eye_hint_rgb` MUST be an `[R, G, B]` integer array (0-255) matching the iris color.
-6. Record three visible identity traits in `character_notes`. Keep face shape, clothes, accessory placement and colors consistent. The star fox mascot below is only a format example. Replace its details and palette with those of the reference.
+6. Record three visible identity traits in `character_notes`. {_IDENTITY_EN} The star fox mascot below is only a format example. Replace its details and palette with those of the reference.
 7. Fill all 17 keys in `state_pose_overrides`. Give exactly one action per key. Follow the selected poses below, describing body angle, hands, gaze, mouth and prop. Adapt props to the character and use only its existing limbs.
 8. Prefer a large head (60% of subject height) and a chest-up crop. Keep hands and key props visible. Separate irises from lashes with a clear eye contour. Contrast emotions across poses. Normal smiles calmly, Busy gasps wide-eyed. Help tilts in doubt, Precision squints in focus. Unavailable frowns in refusal, Alternate beams in triumph. Vary brows, gaze and weight. Respect chosen actions and intentionally closed eyes.
 9. Compare Normal and Busy first. Change at least three of body angle, arm silhouette, gaze and mouth. Busy must read even without props or sweat. Check every other pose too. Avoid duplicates with just a new prop, a mirror flip or a facial change.
@@ -178,15 +184,17 @@ def build_pilot_card(manifest: ProjectManifest) -> TaskCard:
     outline = pal.get("outline", "#1D2038")
     st1 = manifest.states[0]
     st4 = manifest.states[3]
-    notes = manifest.character_notes or "固定参考图的脸型、发型、服装、配饰位置和配色。表情和肢体按各格要求变化。"
-    notes_en = manifest.character_notes or "Keep character identity, colors, accessories, and facial features 100% faithful to the reference image."
+    notes = _IDENTITY_ZH + (manifest.character_notes or "")
+    notes_en = _IDENTITY_EN + " " + (manifest.character_notes or "")
 
     prompt_zh = f"""请根据我上传的角色参考图，生成一张高清 **2×1 横版（2:1 宽屏，左 1 右 1 共 2 个形态）** Q 版半身像风格试水图，用于确认鼠标表情包的统一画风。
 
 核心构图与抠图规范（务必严格遵守）：
+- 建议 1024×512 像素，两格都画满指定动作，中间留出安全间距以免手臂相碰。
 - 背景：整张画布必须为**完全纯平、均匀、无渐变**的纯色 `{bg}`。严禁任何渐变、网格线、边框、文字标注、鼠标箭头或投影。
 - 画风：精致赛璐璐厚涂/Q版二头身半身像（胸部/腰部圆润收口），统一粗细闭合的 `{outline}` 深色外描边，左右两个角色头身比例完全一致，中间留足 `{bg}` 空白，互不粘连。
 - 角色还原：{notes}
+- 保持物种和肢体数量。无手角色用身体、尾巴或翅膀表达意图，机器人用已有机械臂或指示灯，禁止额外手指或悬空道具。
 - 优先大头半身胸像，头部约占角色高度的 60%，胸下收口，双手和关键道具留在画内。瞳孔与睫毛清楚分开，眼角留白。
 - 参考图只用来识别人物。去掉原来的场景、天空和地面。每格按下方动作重新画上身和双手，只保留该格指定的手持物。严禁把原图缩小、旋转后贴进格子。
 
@@ -201,9 +209,11 @@ def build_pilot_card(manifest: ProjectManifest) -> TaskCard:
     prompt_en = f"""Generate a crisp high-resolution **2x1 landscape (2:1 aspect ratio, 2 columns x 1 row, 2 distinct poses)** chibi character style-pilot sprite sheet based on the attached reference image.
 
 CRITICAL REQUIREMENTS:
+- Aim for 1024×512 px. Fill both cells and leave enough space between them to keep arms apart.
 - Background: Completely SOLID, FLAT, UNIFORM `{bg}` across the entire canvas. ZERO gradients, ZERO grid lines, ZERO frames, ZERO text/labels, ZERO cursor arrows, ZERO drop shadows.
 - Art Style: Polished anime/chibi upper-body bust illustration (head slightly larger than torso, tidy rounded bottom edge around waist/lap), thick uniform closed `{outline}` outer outline, crisp cel-shading, consistent head size across both cells, generous empty `{bg}` margin between the two characters.
 - Character Fidelity: {notes_en}
+- Preserve species and limb count. Adapt gestures to existing paws, wings, tails, robotic arms or lights. No extra fingers or floating props.
 - Prefer a large head (60% of subject height) and a chest-up crop. Keep hands and key props visible. Separate irises from lashes with a clear eye contour.
 - Use the reference for identity only. Remove all scenery, sky and ground. Draw a fresh torso and hands for each pose, keeping only the handheld props specified for that cell. Never paste or rotate a copy of the original.
 
@@ -234,8 +244,8 @@ def build_static_sheet_cards(manifest: ProjectManifest, *, remaining: bool = Fal
     pal = manifest.palette
     bg = pal.get("chroma_bg", "#FF00FF")
     outline = pal.get("outline", "#1D2038")
-    notes = manifest.character_notes or "严格复刻参考图与试水锚点图的画风、描边粗细、头身比例与配色。"
-    notes_en = manifest.character_notes or "Match the exact character design, lineweight, shading, bust proportions, and colors of the reference & style anchor image."
+    notes = _IDENTITY_ZH + (manifest.character_notes or "")
+    notes_en = _IDENTITY_EN + " " + (manifest.character_notes or "")
 
     attachments: List[str] = []
     if manifest.source_image:
@@ -253,23 +263,34 @@ def build_static_sheet_cards(manifest: ProjectManifest, *, remaining: bool = Fal
         subset = [states[i] for i in spec.ids]
         cols, rows = spec.cols, spec.rows
         count = cols * rows
-        suffix = " + #01 眨眼帧" if key == "sheet3" else ""
+        suffix = " + #01 眨眼帧" if spec.blink_cell else ""
         title_zh = "形态 " + "、".join(f"{i:02d}" for i in spec.ids) + suffix
         title_en = "Poses " + ", ".join(f"{i:02d}" for i in spec.ids) + (" + Blink of #01" if suffix else "")
         slots_zh = [f"第{i//cols+1}行第{i%cols+1}列" for i in range(count)]
         slots_en = [f"Row {i//cols+1}, Col {i%cols+1}" for i in range(count)]
         size = f"{cols*512}×{rows*512}"
-        reuse_zh = "已保留试做图的两个动作，不再绘制它们。只画下面列出的动作，编号仅供阅读，不要画在图中。" if remaining else ""
-        reuse_en = "The two pilot poses are already saved. Do not redraw them. Draw only the listed poses, with no labels." if remaining else ""
+        reuse_zh = "已保留试做图的两个动作，不再绘制它们。只画下面列出的动作，编号仅供阅读，不要画在图中。" if spec.reuse_pilot else ""
+        reuse_en = "The two pilot poses are already saved. Do not redraw them. Draw only the listed poses, with no labels." if spec.reuse_pilot else ""
+        if spec.layout == "panorama":
+            reuse_zh = "本图重绘所有动作，最后一格为普通选择闭眼参考图。请使用 3072×1536 或更高分辨率避免拥挤。"
+            reuse_en = "Redraw all poses. End with the blink reference. Use at least 3072×1536 to avoid crowding."
+        elif spec.layout == "classic":
+            reuse_zh = "全套分三批重绘，试做图只作风格参考。"
+            reuse_en = "Redraw the full set in three batches. Use the pilot as a style reference only."
+        if count >= 9:
+            reuse_zh += "格数较多，易拥挤。按格独立构图，别为容纳道具缩小人物。"
+            reuse_en += " Crowding risk is high. Compose each cell separately and keep the character large."
+        reuse_zh += "不要留空格。左右按观众视角。"
+        reuse_en += " Leave no cells blank. Use the viewer’s left and right."
         lines_zh = []
         lines_en = []
         for i, st in enumerate(subset):
-            lines_zh.append(f"{i+1}. 【{slots_zh[i]} — #{st['id']:02d} {st['cn']} ({st['key']})】：{pose_text(st, 'zh')}。")
+            lines_zh.append(f"{i+1}. 【{slots_zh[i]} — #{st['id']:02d} {st['cn']}】：{pose_text(st, 'zh')}。")
             lines_en.append(f"{i+1}. [{slots_en[i]} — #{st['id']:02d} {st['en']}]: {pose_text(st, 'en')}.")
-        if key == "sheet3":
+        if spec.blink_cell:
             st1 = manifest.states[0]
-            lines_zh.append(f"6. 【{slots_zh[5]} — #01 {st1['cn']} 眨眼参考帧】：保持 #01 的姿势、手势、道具和嘴形（{pose_text(st1, 'zh')}），双眼改为闭合，忽略前述睁眼要求。")
-            lines_en.append(f"6. [{slots_en[5]} — Blink Frame of #01]: EXACT same pose, hands, and props as #01 ({pose_text(st1, 'en')}), EXCEPT both eyes gently closed in a soft curved happy blink.")
+            lines_zh.append(f"{count}. 【{slots_zh[-1]} — #01 {st1['cn']} 眨眼参考帧】：保持 #01 的姿势、手势、道具和嘴形（{pose_text(st1, 'zh')}），双眼改为闭合，忽略前述睁眼要求。")
+            lines_en.append(f"{count}. [{slots_en[-1]} — Blink Frame of #01]: EXACT same pose, hands, and props as #01 ({pose_text(st1, 'en')}), EXCEPT both eyes gently closed in a soft curved happy blink.")
 
         prompt_zh = f"""请同时参考我上传的角色原图与试水锚点图，生成一张高清 **{cols}×{rows} 拼图（{spec.aspect} 画幅，{cols} 列 × {rows} 行，共 {count} 个独立角色半身像，建议 {size} 像素）**（{title_zh}）。{reuse_zh}
 
@@ -279,6 +300,7 @@ def build_static_sheet_cards(manifest: ProjectManifest, *, remaining: bool = Fal
 - 情绪反差剧本：普通放松微笑，忙碌瞪眼惊呼；帮助偏头疑惑，精准眯眼专注；不可用皱眉拒绝，候选开怀庆祝。其余动作也用不同的眉形、视线和身体重心。尊重指定动作和原本闭眼的表情。
 - 画风与描边：与试水锚点图完全统一的 `{outline}` 粗闭合描边、赛璐璐上色与圆润腰部半身像收口。
 - 角色还原：{notes}
+- 保持物种和肢体数量。无手角色用身体、尾巴或翅膀表达意图，机器人用已有机械臂或指示灯，禁止额外手指或悬空道具。
 - 优先大头半身胸像，头部约占角色高度的 60%，胸下收口，双手和关键道具留在画内。瞳孔与睫毛清楚分开，眼角留白。
 - 参考图只用来识别人物。去掉原来的场景、天空和地面。每格按下方动作重新画上身和双手，只保留该格指定的手持物。严禁把原图缩小、旋转后贴进格子。
 
@@ -293,6 +315,7 @@ CRITICAL REQUIREMENTS:
 - Contrast emotions across poses. Normal smiles calmly, Busy gasps wide-eyed. Help tilts in doubt, Precision squints in focus. Unavailable frowns in refusal, Alternate beams in triumph. Vary brows, gaze and weight. Respect chosen actions and intentionally closed eyes.
 - Style & Outline: Thick closed `{outline}` outer contour, clean cel-shading, tidy rounded bust bottom edge.
 - Character Fidelity: {notes_en}
+- Preserve species and limb count. Adapt gestures to existing paws, wings, tails, robotic arms or lights. No extra fingers or floating props.
 - Prefer a large head (60% of subject height) and a chest-up crop. Keep hands and key props visible. Separate irises from lashes with a clear eye contour.
 - Use the reference for identity only. Remove all scenery, sky and ground. Draw a fresh torso and hands for each pose, keeping only the handheld props specified for that cell. Never paste or rotate a copy of the original.
 
@@ -325,8 +348,8 @@ def build_single_rework_card(
     pal = manifest.palette
     bg = pal.get("chroma_bg", "#FF00FF")
     outline = pal.get("outline", "#1D2038")
-    notes = manifest.character_notes or "严格保持与角色原图和试水锚点图一致的画风、配色与描边粗细。"
-    notes_en = manifest.character_notes or "Match the exact design, palette, lineweight, and proportions of the reference & style anchor image."
+    notes = _IDENTITY_ZH + (manifest.character_notes or "")
+    notes_en = _IDENTITY_EN + " " + (manifest.character_notes or "")
 
     fix_zh_lines: List[str] = []
     fix_en_lines: List[str] = []
@@ -334,7 +357,7 @@ def build_single_rework_card(
         if iss.get("fix_hint_zh"):
             fix_zh_lines.append(f"- 【质检定向修复 · {iss.get('title_zh', iss.get('code', ''))}】：{iss['fix_hint_zh']}")
         if iss.get("fix_hint_en"):
-            fix_en_lines.append(f"- [QA Fix · {iss.get('code', '')}]: {iss['fix_hint_en']}")
+            fix_en_lines.append(f"- {iss['fix_hint_en']}")
     if user_feedback.strip():
         fix_zh_lines.append(f"- 【用户补充修改要求】：{user_feedback.strip()}")
         fix_en_lines.append(f"- [User Feedback]: {user_feedback.strip()}")
@@ -344,10 +367,11 @@ def build_single_rework_card(
 
     prompt_zh = f"""请参考上传的角色原图与风格锚点图，单独重绘以下 **1 张正方形（1:1 单人居中）** Q 版半身像表情素材：
 
-目标形态：**#{st['id']:02d} {st['cn']} (`{st['key']}`)**
+目标形态：**#{st['id']:02d} {st['cn']}**，建议 512×512 像素。
 动作与表情：{pose_text(st, 'zh')}。
 
 构图与抠图要求：
+- 保持脸型、发色、服装及配饰，按已有肢体表现动作。无手角色使用身体或尾巴，机器人只用已有结构。检查握持关系，不能凭空长出额外手指。
 - 仅画这 1 个角色，居中占据画面约 72%–82%，头部、耳朵、道具与画布四边保持充足留白，严禁裁切边缘。
 - 背景为完全纯平、均匀、无渐变的 `{bg}` 纯色（或原生透明 PNG），严禁文字、边框、阴影与鼠标箭头。
 - 统一粗细闭合 `{outline}` 深色描边，赛璐璐干净上色，腰部圆润半身像收口。
@@ -355,10 +379,11 @@ def build_single_rework_card(
 
     prompt_en = f"""Re-generate a single crisp **1:1 square centered** chibi character bust sprite matching the attached reference & style anchor images:
 
-TARGET STATE: **#{st['id']:02d} {st['en']} (`{st['key']}`)**
+TARGET STATE: **#{st['id']:02d} {st['en']}** at 512×512 px.
 POSE & EXPRESSION: {pose_text(st, 'en')}.
 
 REQUIREMENTS:
+- Preserve facial geometry, hair, clothing, ornaments and limb count. Adapt to existing paws, tail or mechanical parts. Check grip and finger count.
 - Single centered character occupying ~72%-82% of canvas with generous empty margin on all four edges (ZERO clipping of ears, hair, or props).
 - Completely SOLID, FLAT, UNIFORM `{bg}` background (or clean transparent PNG). ZERO gradients, ZERO text, ZERO frames, ZERO drop shadows, ZERO cursor arrows.
 - Thick closed `{outline}` outer outline, clean cel-shading, tidy rounded bust bottom edge.

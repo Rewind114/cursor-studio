@@ -2,7 +2,7 @@
 
 > **Note:** Items listed under `V1.1` and `Future Exploration` are directional ideas, not formal commitments or implemented features.
 
-## V1.0 (Current Candidate: `1.0.0rc6` — Feature Frozen)
+## V1.0 local candidate (`1.0.0rc10`)
 
 Focus: reliability, safety, beginner usability, open-source readiness, and dual-platform packaging.
 
@@ -10,7 +10,9 @@ Focus: reliability, safety, beginner usability, open-source readiness, and dual-
 - [x] Single-image offline synthesis mode & built-in original demo mascots
 - [x] Bilingual (ZH/EN) prompt task cards, portable Task Pack ZIP, external AI JSON validator, and local QA
 - [x] 17-state Windows 7-tier `cuRs` PNG-in-CUR `.ani` & macOS 44-ID Mousecape `.cape` packagers
-- [x] 24-frame 2D procedural character animation (Live2D-style) with 2-pass eye detector & manual eye annotator
+- [x] MotionRig v5 with manual landmarks, brush masks, motion recommendations and per-state locks
+- [x] Configurable pointer size and character position, adjustable sheet guides and local pose checks
+- [x] Source backup import, offline galleries and five original example themes
 - [x] Standalone transparent PNG and 24-frame transparent GIF sticker exports with strict gate & freshness checks
 - [x] One-click Complete Windows Cursor Theme Pack ZIP (`Install.bat` / `Restore.bat` + persistent backup + SHA-256 preflight + rollback)
 - [x] Zero-Node.js bilingual (ZH/EN) Web Workbench with local CSRF/Host/size hardening
@@ -23,7 +25,7 @@ Focus: reliability, safety, beginner usability, open-source readiness, and dual-
 
 - Additional UI languages (e.g. Japanese, Korean, Traditional Chinese)
 - Additional procedural motion presets and particle styles
-- Fine-grained character-to-pointer ratio slider and custom offset tuning
+- More layout presets for very small pointers and unusual proportions
 - Further modularization of `StudioService` into dedicated stage services
 - Expanded automated visual regression benchmarks across diverse art styles
 

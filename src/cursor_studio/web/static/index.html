@@ -162,6 +162,11 @@
   </style>
   <link rel="stylesheet" href="/static/studio.css" />
   <script src="/static/studio.js"></script>
+  <script src="/static/materials.js"></script>
+  <link rel="stylesheet" href="/static/materials.css">
+  <script src="/static/animation-editor.js"></script>
+  <link rel="stylesheet" href="/static/library.css" />
+  <script src="/static/library.js" defer></script>
 </head>
 <body>
   <header>
@@ -171,6 +176,10 @@
     </div>
     <div class="hdr-actions">
       <button class="btn working-only" onclick="goHome()" data-i18n="new">新建作品</button>
+      <button type="button" class="header-action" id="open-library" aria-haspopup="dialog">我的作品</button>
+      <button type="button" class="header-action" id="toggle-theme" aria-label="深色模式" aria-pressed="false">
+        <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M21 14a9.3 9.3 0 0 1-11-11 9.3 9.3 0 1 0 11 11Z"/></svg>
+      </button>
       <label class="open-work">
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 10h18"/></svg>
         <select id="project-select" onchange="openWork(this)"></select>
@@ -285,6 +294,8 @@
             <button type="button" data-mascot="demo_mascot" aria-pressed="true" onclick="showMascot(this)"><img alt="" src="/static/demo_mascot.gif"/><span class="access" data-i18n="welcome.mascot.fox"></span></button>
             <button type="button" data-mascot="demo_robo" aria-pressed="false" onclick="showMascot(this)"><img alt="" src="/static/demo_robo.gif"/><span class="access" data-i18n="welcome.mascot.robo"></span></button>
             <button type="button" data-mascot="demo_sprite" aria-pressed="false" onclick="showMascot(this)"><img alt="" src="/static/demo_sprite.gif"/><span class="access" data-i18n="welcome.mascot.sprite"></span></button>
+            <button type="button" data-mascot="demo_ink" aria-pressed="false" onclick="showMascot(this)"><img alt="" src="/static/demo_ink.gif"/><span class="access" data-i18n="welcome.mascot.ink"></span></button>
+            <button type="button" data-mascot="demo_pixel" aria-pressed="false" onclick="showMascot(this)"><img alt="" src="/static/demo_pixel.gif"/><span class="access" data-i18n="welcome.mascot.pixel"></span></button>
           </div>
           <button id="btn-demo" onclick="runDemoAsync()"><span data-i18n="hdr.try_demo">试用示例</span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12h15m-6-6 6 6-6 6"/></svg></button>
         </div>
@@ -423,6 +434,9 @@
               <option value="full" data-i18n="sheets.full">一次画 15 个 · 5×3</option>
               <option value="split" data-i18n="sheets.split">分两次画 · 9 + 6</option>
               <option value="classic" data-i18n="sheets.classic">全套重画 · 三张六宫格</option>
+              <option value="quad">4 + 4 + 4 + 3</option>
+              <option value="dozen">12 + 3</option>
+              <option value="panorama">17 + 1</option>
             </select>
             <select id="sheet-key-sel" onchange="renderSelectedSheetCard()"></select>
           </div>
@@ -446,6 +460,12 @@
         </details>
       </div>
 
+      <div class="row" id="material-tools">
+        <label><span id="material-clean-label">背景清理</span> <select id="material-clean">
+          <option value="gentle">保守</option><option value="standard" selected>标准</option><option value="strong">加强</option>
+        </select></label>
+        <label><input type="checkbox" id="material-adjust"> <span id="material-adjust-label">导入前预览并调整分割线</span></label>
+      </div>
       <label><input type="checkbox" id="clean-green"> <span data-i18n="sheet.green">清除缝隙里的绿底（角色有绿色配饰时请关闭）</span></label>
       <div class="grid2" style="margin-top:10px;">
         <div>
@@ -472,7 +492,10 @@
         <input type="checkbox" onchange="syncArtworkPath()"> <span data-i18n="reuse-unfilled">未导入的动作沿用旧图</span>
       </label>
       <div id="static-review">
+      <button type="button" class="btn" id="open-layout" aria-haspopup="dialog" hidden>调整指针与角色布局</button>
       <div id="static-preview-area"></div>
+      <button class="btn btn-sm" type="button" id="material-audit" onclick="auditMaterials()">检查动作与配色</button>
+      <div id="material-issues" role="status"></div>
       <div class="row" style="margin:10px 0;">
         <button class="btn btn-primary" id="btn-build-static" onclick="buildStaticAsync(false)" data-i18n="s2.btn_build">增量构建静态 17 态</button>
         <button class="btn btn-primary" id="btn-gate3" onclick="approveGate('static_approved', 3)" data-i18n="s2.btn_gate3">确认静态效果（进入第 4 步扩展动画）</button>
@@ -521,36 +544,86 @@
       <h2 data-i18n="s3.title">第 4 步 — 24 帧二维程序化角色动画（Live2D-style）、眼部标注与可选增强 B 帧</h2>
       <div class="prereq-banner hidden" id="stage3-prereq">⚠️ <span data-i18n="s3.prereq">请先在第 3 步构建并确认静态 17 态效果，再生成 24 帧角色动画。</span><button class="btn btn-sm" style="margin-left:8px;" onclick="showTab(2)">Stage 2</button></div>
       <section id="motion-editor" hidden>
-        <div class="motion-stage">
-          <img id="motion-trial" width="192" height="192" alt="" hidden>
-          <span id="motion-message" role="status"></span>
-        </div>
         <fieldset id="motion-fields">
-          <div class="motion-pickers">
-            <label><span data-i18n="move.state">选择指针</span>
-              <select id="motion-state" onchange="showMotionState()"></select>
-            </label>
-            <label><span data-i18n="move.type">人物动作</span>
-              <select id="motion-kind" onchange="editMotion(true)"></select>
-            </label>
-            <label><span data-i18n="move.effect">装饰</span>
-              <select id="motion-effect" onchange="editMotion()"></select>
-            </label>
-            <label><span data-i18n="move.eyes">眼神</span>
-              <select id="motion-eyes" onchange="editMotion()"></select>
-            </label>
+          <div class="me-tools">
+            <select id="motion-batch" aria-label="Batch"></select>
+            <button type="button" class="btn btn-sm" id="motion-apply" data-i18n="move.review">预览搭配</button>
+            <span class="me-spacer"></span>
+            <button type="button" class="btn btn-sm" id="motion-undo" data-i18n="move.undo">撤销</button>
+            <button type="button" class="btn btn-sm" id="motion-redo" data-i18n="move.redo">重做</button>
           </div>
-          <label class="motion-level"><span data-i18n="move.strength">动作幅度</span>
-            <input type="range" min="0" max="150" step="1" id="motion-strength" oninput="editMotion()">
-            <output id="motion-percent" for="motion-strength"></output>
-          </label>
-          <div class="row motion-switches">
-            <label><input type="checkbox" id="motion-lag" onchange="editMotion()"> <span data-i18n="move.lag">发梢跟随</span></label>
-            <label id="motion-alt-label"><input type="checkbox" id="motion-alt" onchange="editMotion()"> <span data-i18n="move.alt">使用第二张动作图</span></label>
-            <button class="btn btn-sm" type="button" id="motion-reset" onclick="resetMotion()" data-i18n="move.reset">撤销这项调整</button>
+          <div class="me-workspace">
+            <div id="motion-strip" role="group"></div>
+            <div class="me-monitor">
+              <div class="motion-stage" id="motion-stage">
+                <div id="motion-viewport"><img id="motion-trial" alt="" hidden></div>
+                <span id="motion-message" role="status"></span>
+              </div>
+              <div class="me-tools">
+                <button type="button" class="btn btn-sm" id="motion-toggle"></button>
+                <button type="button" class="btn btn-sm" id="motion-prev">‹</button>
+                <output id="motion-time">–</output>
+                <button type="button" class="btn btn-sm" id="motion-next">›</button>
+                <select id="motion-rate"><option value=".5">0.5×</option><option selected value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+              </div>
+              <div class="me-tools">
+                <select id="motion-view"><option value="live" data-i18n="move.live">当前试播</option><option value="original" data-i18n="move.original">原图</option><option value="saved" data-i18n="move.saved">调整前</option></select>
+                <button type="button" class="btn btn-sm" id="motion-bg" data-i18n="move.bg">换背景</button>
+                <button type="button" class="btn btn-sm" id="motion-all" data-i18n="move.all">全景</button>
+              </div>
+            </div>
+            <div class="me-settings">
+              <div class="motion-pickers">
+                <label><span data-i18n="move.state">选择指针</span><select id="motion-state" onchange="showMotionState()"></select></label>
+                <label><span data-i18n="move.mode">风格</span><select id="motion-mode" onchange="editMotion()"></select></label>
+                <label><span data-i18n="move.type">人物动作</span><select id="motion-kind" onchange="editMotion(true)"></select></label>
+                <label><span data-i18n="move.effect">装饰</span><select id="motion-effect" onchange="editMotion()"></select></label>
+                <label><span data-i18n="move.eyes">眼神</span><select id="motion-eyes" onchange="editMotion()"></select></label>
+              </div>
+              <label class="motion-level"><span data-i18n="move.strength">动作幅度</span>
+                <input type="range" min="0" max="150" step="1" id="motion-strength" oninput="editMotion()">
+                <output id="motion-percent" for="motion-strength"></output>
+              </label>
+              <div class="row motion-switches">
+                <label><input type="checkbox" id="motion-lag" onchange="editMotion()"> <span data-i18n="move.lag">发梢跟随</span></label>
+                <label id="motion-alt-label"><input type="checkbox" id="motion-alt" onchange="editMotion()"> <span data-i18n="move.alt">使用第二张动作图</span></label>
+                <label><input type="checkbox" id="motion-lock" onchange="editMotion()"> <span data-i18n="move.lock">不参与批量调整</span></label>
+                <button class="btn btn-sm" type="button" id="motion-reset" onclick="resetMotion()" data-i18n="move.reset">撤销这项调整</button>
+              </div>
+            </div>
           </div>
           <p class="muted" id="motion-note"></p>
+          <details id="rig-controls">
+            <summary data-i18n="rig.title">调整人物动作</summary>
+            <div class="me-binding">
+              <canvas id="rig-canvas" width="768" height="768" tabindex="0"></canvas>
+              <div class="me-toolbox">
+                <div class="me-tools">
+                  <select id="rig-tool"></select>
+                  <label><input type="checkbox" id="rig-visible" checked> <span data-i18n="rig.visible">显示标注</span></label>
+                </div>
+                <label id="rig-point-label"><span data-i18n="rig.point">点击或拖动标记</span><select id="rig-point"></select></label>
+                <label id="rig-region-label" hidden><span data-i18n="rig.region">区域</span><select id="rig-region"></select></label>
+                <label id="rig-size-label" hidden><span data-i18n="rig.size">笔刷大小</span><input type="range" id="rig-size" min="1" max="24" value="6"></label>
+                <label><span data-i18n="rig.zoom">缩放</span><input type="range" id="rig-zoom" min="1" max="4" value="1" step=".25"></label>
+                <p class="muted" id="rig-status" role="status"></p>
+                <div class="me-tools">
+                  <button class="btn btn-sm" type="button" id="rig-default" data-i18n="rig.auto">恢复自动识别</button>
+                  <button class="btn btn-sm" type="button" id="rig-clear" data-i18n="rig.clear">清除当前区域</button>
+                  <button class="btn btn-sm" type="button" id="rig-copy" data-i18n="rig.copy">复制到相似姿势</button>
+                </div>
+              </div>
+            </div>
+          </details>
         </fieldset>
+        <dialog id="motion-review" aria-labelledby="motion-caption">
+          <div class="me-tools"><strong id="motion-caption"></strong><span class="me-spacer"></span>
+            <button class="btn btn-sm" type="button" id="motion-close" data-i18n="move.close">关闭</button>
+          </div>
+          <p class="muted" id="motion-progress" role="status"></p>
+          <div id="motion-diff"></div>
+          <button type="button" class="btn btn-primary" id="motion-confirm" hidden data-i18n="move.accept">应用到草稿</button>
+        </dialog>
       </section>
       <div id="anim-preview-area"></div>
       <div class="row" style="margin-bottom:10px;">
@@ -622,6 +695,10 @@
     <!-- STAGE 4 -->
     <section class="card hidden" id="panel-4">
       <h2 data-i18n="s4.title">第 5 步 — 热点实测、大小比例选择、双平台打包与一键主题包下载</h2>
+      <div class="row" id="gallery-export" hidden>
+        <button type="button" id="download-gallery" class="btn">下载离线展板</button>
+        <span class="muted" id="gallery-hint" role="status"></span>
+      </div>
       <div class="prereq-banner hidden" id="stage4-prereq" data-i18n="s4.prereq">⚠️ 请先在第 3 步确认静态效果，或在第 4 步确认动画效果，再执行双平台打包。</div>
       <div class="row" style="margin-bottom:10px;">
         <label><input type="checkbox" id="cb-win" checked /> Windows</label>
@@ -827,7 +904,8 @@
       none: "无粒子", sparkle: "星光闪烁", steam: "热气升腾", droplet: "水滴/汗滴",
       fall_item: "飘落饰物", wind_ribbon: "清风飘带", lens_glint: "镜片高光", cross_pop: "警示叉号", beacon_ring: "定位光环",
     };
-    const SHEET_GROUPS = {full:["rest15"], split:["rest9", "rest6"], classic:["sheet1","sheet2","sheet3"]};
+    const SHEET_GROUPS = {full:["rest15"], split:["rest9", "rest6"], classic:["sheet1","sheet2","sheet3"],
+      quad:["quad1","quad2","quad3","quad4"], dozen:["dozen1","dozen2"], panorama:["all17"]};
 
     function toast(msg, isErr=false) {
       const el = document.getElementById("toast");
@@ -1110,10 +1188,12 @@
       const sk = document.getElementById("sheet-key-sel").value || "sheet1";
       const spec = sheetSpec(sk);
       const shape = spec.cols + "×" + spec.rows;
-      const ratio = spec.cols === spec.rows ? "1:1" : spec.cols + ":" + spec.rows;
+      const ratio = spec.layout === "panorama" ? "2:1" : spec.cols === spec.rows ? "1:1" : spec.cols + ":" + spec.rows;
       byId("dz-sheet-label").textContent = L("导入 " + shape + " 拼图 · " + ratio, "Import " + shape + " sheet · " + ratio);
       const classic = byId("sheet-layout").value === "classic";
-      byId("sheet-guide").textContent = (classic
+      byId("sheet-guide").textContent = (spec.layout === "panorama"
+        ? L("重画全部 17 态，末格画普通闭眼，画面较密。","Draw 17 poses plus the Normal blink in the last cell. Crowding risk. ")
+        : classic
         ? L("三张拼图重画全套，最后一格画眨眼。", "Redraw all poses in three sheets, ending with a blink. ")
         : L("保留试做中的普通和忙碌动作。", "Keep the two approved pilot poses. ")) +
         L("把提示词、参考图和试做图发给绘图 AI。这张画 " + spec.cols + " 列 × " + spec.rows + " 行，建议 " + spec.cols*512 + "×" + spec.rows*512 + " 像素。",
@@ -1294,8 +1374,13 @@
 
     function renderMeta() {
       const sel = document.getElementById("project-select");
-      sel.innerHTML = `<option value="" selected disabled hidden>${escapeHtml(CS_I18N.t("hdr.select_project", { count: META.projects.length }))}</option>` +
-        META.projects.map(p => `<option value="${escapeHtml(p.project_name)}">${escapeHtml(p.display_title)}</option>`).join("");
+      const titleCounts = new Map();
+      for (const p of META.projects) titleCounts.set(p.display_title, (titleCounts.get(p.display_title) || 0) + 1);
+      sel.innerHTML = `<option value="" selected disabled hidden>${L("继续编辑", "Continue")} (${META.projects.length})</option>` +
+        META.projects.map(p => {
+          const title = titleCounts.get(p.display_title) > 1 ? `${p.display_title} (${p.project_name})` : p.display_title;
+          return `<option value="${escapeHtml(p.project_name)}">${escapeHtml(title)}</option>`;
+        }).join("");
       if (CURRENT) sel.value = CURRENT;
       sel.disabled = !META.projects.length || (!!CURRENT && META.projects.length === 1);
       sel.parentElement.hidden = !META.projects.length;
@@ -1332,8 +1417,8 @@
       }
       CURRENT = name;
       byId("project-select").value = name;
-      byId("project-select").disabled = META.projects.length === 1;
-      const status = await api(`/api/projects/${encodeURIComponent(name)}`);
+      byId("project-select").disabled = META.projects.length === 1 || IN_FLIGHT.has("switch");
+      const status = opts.status || await api(`/api/projects/${encodeURIComponent(name)}`);
       if (name !== CURRENT) return;
       STATUS = status;
       if (isNewSelection) { poseChoices = readPoseChoices(); clearMotionDrafts(); }
@@ -1912,7 +1997,7 @@
 
     async function runDemoAsync() {
       const mascot = document.querySelector('#demo-mascot-sel [aria-pressed="true"]').dataset.mascot;
-      const projMap = { demo_mascot: "demo_starfox", demo_robo: "demo_pixelbot", demo_sprite: "demo_mistyleaf" };
+      const projMap = { demo_mascot: "demo_starfox", demo_robo: "demo_pixelbot", demo_sprite: "demo_mistyleaf", demo_ink: "demo_inkfinch", demo_pixel: "demo_bitbunny" };
       const projName = projMap[mascot] || "demo_starfox";
       if (META?.projects.some(p => p.project_name === projName)) return selectProject(projName);
       try {
@@ -2031,15 +2116,26 @@
       const imported = STATUS.raw_sheets_imported;
       if (!sk || !CARDS) return toast(L("正在准备拼图，请稍后重试。","Loading sheets. Try again in a moment."));
       if (imported.length && !SHEET_GROUPS[byId("sheet-layout").value].includes(imported[0])) {
-        const msg = byId("sheet-layout").value === "classic"
+        const msg = byId("sheet-layout").value === "panorama"
+          ? L("将重画所有动作并重置批次进度，继续吗？", "Replace all poses and reset batch progress?")
+          : byId("sheet-layout").value === "classic"
           ? L("将改用三张六宫格重画全套。已导入的批次进度会重新计算，继续吗？", "Switch to three sheets and restart batch progress?")
           : L("将沿用试做图的两个动作，用新拼图替换对应动作，并重新计算批次进度。继续吗？", "Reuse both pilot poses, replace the matching poses and restart batch progress?");
         if (!confirm(msg)) return;
       } else if (imported.includes(sk) && !confirm(L("这批动作已导入，确定替换吗？", "Replace this imported batch?"))) return;
       if (!beginImageCheck(pasted)) return;
       try {
+        const owner = CURRENT;
         const b64 = await fileToB64(f);
-        const res = await api('/api/projects/' + encodeURIComponent(CURRENT) + '/static-import', "POST", { sheet_key: sk, clean_green: byId("clean-green").checked, image_b64: b64, filename: f.name || sk + ".png" });
+        const payload = {sheet_key: sk, clean_green: byId("clean-green").checked, image_b64: b64,
+                         cleanup: byId("material-clean").value, filename: f.name || sk + ".png"};
+        if (owner !== CURRENT) return;
+        if (byId("material-adjust").checked) {
+          payload.cuts = await adjustMaterials(owner, payload, sheetSpec(sk));
+          if (!payload.cuts || owner !== CURRENT || byId("sheet-key-sel").value !== sk) return;
+        }
+        const res = await api('/api/projects/' + encodeURIComponent(owner) + '/static-import', "POST", payload);
+        if (owner !== CURRENT) return;
         await loadMeta();
         await selectProject(CURRENT, { autoSwitchTab: false });
         renderQABox("static-qa-box", res.qa_report);
@@ -2064,6 +2160,7 @@
         const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/import-sprites`, "POST", {
           files: encoded,
           also_prepare_pilot: needPilot,
+          cleanup: byId("material-clean").value,
           clean_green: byId("clean-green").checked,
         });
         await loadMeta();
