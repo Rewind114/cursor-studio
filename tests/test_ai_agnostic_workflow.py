@@ -334,7 +334,7 @@ def test_eight_pointer_styles_distinct_and_live_preview_api(tmp_path: Path):
         "neon_cyber",
         "crystal_gem",
     }
-    assert set(VALID_STYLES) == expected
+    assert expected <= set(VALID_STYLES) and len(VALID_STYLES) == 20
 
     # All 8 styles render non-empty, visually distinct Normal cursors and valid 17-state icons
     pal = {"outline": "#1D2038", "fill": "#FAF2D6", "accent": "#E0B24C", "accent_dark": "#C48E2E", "highlight": "#FFFBF0"}
@@ -380,7 +380,7 @@ def test_eight_pointer_styles_distinct_and_live_preview_api(tmp_path: Path):
         st_m, meta = _http_json(f"{base}/api/meta")
         assert st_m == 200
         styles_map = meta["styles"]["styles"]
-        assert set(styles_map.keys()) == expected
+        assert expected <= set(styles_map.keys()) and len(styles_map) == 20
         for st_key, meta_entry in styles_map.items():
             assert meta_entry.get("name") and meta_entry.get("name_en")
             assert meta_entry.get("description") and meta_entry.get("description_en")

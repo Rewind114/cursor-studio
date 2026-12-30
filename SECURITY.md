@@ -6,7 +6,7 @@ Security fixes are maintained on the latest active release line:
 
 | Version | Supported |
 |---|---|
-| `1.0.0rc10` (local candidate) | Yes |
+| `1.0.0rc14` (local candidate) | Yes |
 | `1.0.0rc1` – `1.0.0rc9` | No (back up and upgrade to the current candidate) |
 
 ## 2. Security Boundaries of Cursor Studio

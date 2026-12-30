@@ -50,17 +50,38 @@ MOTIONS = {
     "stomp": ("生气顿身", "Stomp in place"),
     "turn_page": ("轻拨书页", "Page gesture"),
     "recoil": ("受惊后仰", "Recoil"),
+    "strum": ("拨弦轻摇", "Strum"),
+    "tap_beat": ("蓄力敲击", "Strike and rebound"),
     "still": ("身体不动", "Still body"),
 }
 EYE_LABELS = {
-    "auto": ("自动眨眼", "Automatic blink"),
-    "double": ("快速双眨", "Double blink"),
-    "wink": ("画面左眼眨眼", "Wink (screen left)"),
-    "wink_right": ("画面右眼眨眼", "Wink (screen right)"),
-    "glance": ("眼神轻移", "Glance"),
+    "auto": ("自动推荐", "Auto recommended"),
+    "natural": ("自然眨眼", "Natural blink"),
+    "blink": ("自然眨眼", "Natural blink"),
+    "slow": ("缓慢眨眼", "Slow blink"),
+    "fast": ("快速眨眼", "Quick blink"),
+    "double": ("连续两次眨眼", "Double blink"),
+    "wink": ("左眼眨眼", "Left wink"),
+    "wink_left": ("左眼眨眼", "Left wink"),
+    "wink_right": ("右眼眨眼", "Right wink"),
+    "happy_closed": ("开心闭眼", "Happy blink"),
+    "squint": ("轻微眯眼", "Gentle squint"),
+    "sleepy": ("困倦半睁眼", "Drowsy eyes"),
+    "drowsy": ("困倦半睁眼", "Drowsy eyes"),
+    "glint": ("专注凝视", "Focused gaze"),
+    "focus": ("专注凝视", "Focused gaze"),
+    "look_lr": ("左右观察", "Look left & right"),
+    "glance": ("轻微视线移动", "Subtle gaze"),
+    "slight_gaze": ("轻微视线移动", "Subtle gaze"),
+    "surprised": ("惊讶睁眼", "Wide-eyed"),
+    "original": ("保持原表情", "Keep original"),
 }
-EYE_STYLES = ("blink", "wink", "sleepy", "glint", "auto", "double", "wink_right", "glance")
-MODES = ("natural", "lively", "expressive", "quiet", "custom")
+EYE_STYLES = (
+    "blink", "wink", "sleepy", "glint", "auto", "double", "wink_right", "glance",
+    "natural", "slow", "fast", "wink_left", "happy_closed", "squint", "drowsy",
+    "focus", "look_lr", "slight_gaze", "surprised",
+)
+MODES = ("doll", "poses", "performance", "natural", "lively", "expressive", "quiet", "custom")
 PARTICLE_LABELS = {
     "anger": ("怒气", "Irritation"),
     "petals": ("飘落花瓣", "Petals"),
@@ -95,6 +116,9 @@ def motion_settings(state):
         "rig_masks": state.get("rig_masks", {}),
         "motion_mode": state.get("motion_mode", "natural"),
         "motion_locked": state.get("motion_locked", False),
+        "performance_recipe": str(state.get("performance_recipe") or ""),
+        "pose_engine": state.get("pose_engine", "standard"),
+        "natural_blink_cycle": bool(state.get("natural_blink_cycle", False)),
     }
 
 
@@ -102,6 +126,12 @@ def render_settings(state):
     """The editing lock alone must never invalidate frame caches or approvals."""
     settings = motion_settings(state)
     del settings["motion_locked"]
+    if settings["pose_engine"] == "standard" or settings["motion_mode"] != "poses":
+        del settings["pose_engine"]
+    if not settings.get("performance_recipe"):
+        del settings["performance_recipe"]
+    if not settings.get("natural_blink_cycle"):
+        del settings["natural_blink_cycle"]
     return settings
 
 
@@ -111,11 +141,20 @@ def checked_motion(state, changes):
         raise ValueError("Invalid animation settings")
     settings.update(changes)
     amount = settings["motion_strength"]
+    perf_rec = settings.get("performance_recipe", "")
+    if not isinstance(perf_rec, str):
+        raise ValueError("Invalid performance recipe")
+    if perf_rec:
+        from .performance_director import RECIPES_BY_ID
+        if perf_rec not in RECIPES_BY_ID:
+            raise ValueError(f"Unknown performance recipe: {perf_rec}")
     if (type(amount) is not int or not 0 <= amount <= 150
             or not isinstance(settings["motion_preset"], str) or settings["motion_preset"] not in MOTIONS
             or settings["motion_mode"] not in MODES
             or type(settings["motion_locked"]) is not bool
-            or settings["eye_style"] not in EYE_STYLES
+            or settings["pose_engine"] not in ("standard", "rife", "rife18", "rife19", "rife20")
+            or type(settings["natural_blink_cycle"]) is not bool
+            or settings["eye_style"] not in (EYE_STYLES + ("original",))
             or settings["particle"] not in PARTICLES
             or any(type(settings[k]) is not bool for k in ("blink", "follow_through", "use_bframe"))):
         raise ValueError("Invalid motion, strength or effect")
@@ -123,25 +162,25 @@ def checked_motion(state, changes):
     return settings
 
 
-# Rules stay deterministic. Optional confidence/bounds are advisory and never serialized.
+# Task D: Smart 17-state default reactions (always overridden by real sprite pixel inspection when closed/occluded!)
 _REACTIONS = {
-    "Normal": ("idle_breathe", "auto", "none"),
-    "Help": ("curious_tilt", "glance", "question"),
-    "Working": ("work_bob", "blink", "steam"),
-    "Busy": ("busy_wiggle", "double", "sweat"),
-    "Precision": ("inspect", "glint", "lens_glint"),
-    "Text": ("calm_read", "glance", "none"),
-    "HandWriting": ("write_stroke", "blink", "none"),
-    "Unavailable": ("no_shake", "blink", "anger"),
-    "Vertical": ("vertical_stretch", "blink", "none"),
-    "Horizontal": ("wind_wave", "blink", "wind_ribbon"),
-    "Diagonal1": ("diagonal_left", "blink", "none"),
-    "Diagonal2": ("diagonal_right", "blink", "none"),
-    "Move": ("carry_waddle", "blink", "speed"),
-    "Alternate": ("proud", "wink", "confetti"),
-    "Link": ("peer_lean", "glint", "heart"),
-    "Pin": ("pin_hop", "blink", "beacon_ring"),
-    "Person": ("hand_wave", "wink_right", "note"),
+    "Normal": ("idle_breathe", "natural", "none"),
+    "Help": ("curious_tilt", "slight_gaze", "question"),
+    "Working": ("work_bob", "slow", "steam"),
+    "Busy": ("busy_wiggle", "look_lr", "sweat"),
+    "Precision": ("inspect", "focus", "lens_glint"),
+    "Text": ("calm_read", "look_lr", "none"),
+    "HandWriting": ("write_stroke", "focus", "none"),
+    "Unavailable": ("no_shake", "squint", "anger"),
+    "Vertical": ("vertical_stretch", "slight_gaze", "none"),
+    "Horizontal": ("wind_wave", "look_lr", "wind_ribbon"),
+    "Diagonal1": ("diagonal_left", "slight_gaze", "none"),
+    "Diagonal2": ("diagonal_right", "slight_gaze", "none"),
+    "Move": ("carry_waddle", "focus", "speed"),
+    "Alternate": ("proud", "happy_closed", "confetti"),
+    "Link": ("peer_lean", "natural", "heart"),
+    "Pin": ("pin_hop", "slight_gaze", "beacon_ring"),
+    "Person": ("hand_wave", "natural", "note"),
 }
 
 
@@ -259,11 +298,19 @@ class MotionRig:
             self.support *= _ease((np.hypot(x-base_x,y-base_y)/self.unit-.045)/.17)
         self.edge = _ease(np.minimum.reduce([x, w-x, y, h-y]) / max(1., .07*self.unit))
         self.brush = painted_regions(settings.get("rig_masks", {}), grid)
+        self.layers = None
+        if settings.get("motion_mode") == "performance" and sprite is not None and auto.get("points"):
+            from .performance import Layers
+            self.layers = Layers(self, sprite, points)
         self.reliability = 1. if manual or len(eyes)==2 else .76
         self.diagnostics = {"minimum_scale": 1., "landmarks": auto.get("confidence", {})}
 
     def _offset(self, phase):
         """Inverse map with smooth periodic drives and a delayed side response."""
+        t = phase / math.tau
+        if self.layers:
+            # Short rest after the gesture. The mapping is monotonic and periodic.
+            phase -= .48*math.sin(phase)
         s, c = math.sin(phase), math.cos(phase)
         fast, double = math.sin(2*phase), math.cos(2*phase)
         lift, sway, tilt, zoom = .012*s, 0., .65*math.sin(phase-.35), 0.
@@ -354,6 +401,14 @@ class MotionRig:
         elif mode == "recoil":
             hit = (.5-.5*c)**4
             zoom, lift, sway, tilt = -.03*hit, .034*hit, -.022*hit, -3*hit
+        elif mode in ("strum", "tap_beat"):
+            from .performance import BEAT, curve
+            hit = curve(t, BEAT)
+            tilt, lift, sway = 2.8*s, -.022*curve(t-.06, BEAT), .012*s
+            if mode == "tap_beat":
+                tilt, sway, lift = -1.35*hit, 0., lift*1.35
+            if not self.layers:
+                arm_y = .035*hit
         elif mode == "still":
             return np.zeros_like(self.x), np.zeros_like(self.y)
 
@@ -374,7 +429,9 @@ class MotionRig:
         if mode == "tuft":
             dx -= self.unit*.025*math.sin(phase-.85)*self.crown*free
             dy += self.unit*.014*math.sin(2*phase-1.2)*self.crown*free
-        if self.settings["follow_through"]:
+        if self.layers:
+            dx, dy = self.layers.offsets(self, t, mode, dx, dy)
+        elif self.settings["follow_through"]:
             # Steady-state response to harmonic forcing of a damped spring.
             # The closed form avoids startup transients at the loop seam.
             harmonic = 2 if mode in ("busy_wiggle","no_shake") else 1

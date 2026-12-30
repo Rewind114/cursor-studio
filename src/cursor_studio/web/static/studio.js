@@ -14,7 +14,7 @@ function showMascot(button) {
 function chooseMethod() {
   const quick = byId("method").value === "quick";
   byId("btn-init-project").hidden = quick;
-  byId("project-settings").querySelector("summary").textContent = quick ? CS_I18N.t("project-settings") : CS_I18N.t("custom");
+  byId("project-settings").querySelector("summary").textContent = L("更多选项","More options");
   byId("btn-quick-form").hidden = !quick;
   byId("manual-only").hidden = quick;
   byId("new-notes").hidden = quick;
@@ -85,6 +85,8 @@ async function openWork(select) {
 }
 
 function syncLanguage() {
+  portraitCheck.refresh();
+  refreshRepairTitle();
   chooseMethod();
   byId("project-select").setAttribute("aria-label", L("打开作品","Open a project"));
   byId("demo-mascot-sel").setAttribute("aria-label", L("选择示例角色","Choose a character"));
@@ -289,7 +291,11 @@ function syncArtworkPath() {
   const hasSheets = STATUS.raw_sheets_imported.length > 0;
   const direct = hasManualSprites();
   const importedPilot = STATUS.qa_reports?.pilot?.artwork_source === "import";
-  const baseHint = L("单图快做会沿用同一个姿势，只改变角度和小图标。带场景的图片可能保留背景，建议用透明底角色图。",
+  const galleryCopy = m.history.find(e => e.action === "showcase_copy");
+  const baseHint = galleryCopy
+    ? L("已载入整套 17 张图。当前调整的是「" + CS_I18N.stateLabel(galleryCopy.detail) + "」，原方案已保留。",
+        "All 17 images are included. Edited cursor: " + CS_I18N.stateLabel(galleryCopy.detail) + ". The original is unchanged.")
+    : L("单图快做会沿用同一个姿势，只改变角度和小图标。带场景的图片可能保留背景，建议用透明底角色图。",
     "Quick mode reuses one pose with different angles and badges. Scenery may remain. Use a cutout with a transparent background.");
   byId("plan-route").textContent = draw
     ? L("确认后，复制试做提示词和参考图，交给你常用的绘图 AI 画出两个动作。", "After approval, send the pilot prompt and reference to your image AI to draw two poses.")
@@ -299,6 +305,10 @@ function syncArtworkPath() {
   byId("pilot-bottom-gate").querySelector("button").textContent = draw
     ? L("确认试做，去导入动作图", "Approve and import poses")
     : L("确认，用原图制作全套", "Approve and reuse original");
+  if (galleryCopy && !draw) {
+    byId("btn-gate1").textContent = L("确认设计，查看试做", "Approve design and review sample");
+    byId("pilot-bottom-gate").querySelector("button").textContent = L("确认试做，查看整套", "Approve sample and review set");
+  }
   const waiting = readyForDrawing();
   const oldPilot = waiting && STATUS.assets.pilot_preview_exists;
   const oldGrid = waiting && STATUS.assets.static_grid_exists && !STATUS.stale_artifacts.static;
@@ -332,7 +342,8 @@ function syncArtworkPath() {
   byId("adjust").hidden = reviewHidden;
   byId("quick-resume").classList.toggle("hidden", !quick || !["planned", "pilot_approved"].includes(m.stage) ||
     importedPilot || hasSheets || direct || (m.stage === "pilot_approved" && STATUS.counts.static_stickers > 0));
-  byId("quick-resume").textContent = L("沿用原图快做（不换动作）", "Reuse original pose");
+  byId("quick-resume").textContent = galleryCopy ? L("继续制作副本", "Continue with copy")
+    : L("沿用原图快做（不换动作）", "Reuse original pose");
 }
 
 function openDrawingTools() {
@@ -363,8 +374,8 @@ function showAnalysisResult(error = false) {
 }
 
 function copied(button, message) {
-  toast(message);
-  if (!button) return;
+  if (!button || !button.classList.contains("btn")) return toast(message);
+  byId("copy-status").textContent = message;
   clearTimeout(button.copyTimer);
   button.dataset.copied = L("✓ 已复制", "✓ Copied");
   button.copyTimer = setTimeout(() => delete button.dataset.copied, 2000);
@@ -400,12 +411,16 @@ function beginImageCheck(pasted) {
   byId("check-message").textContent = pasted
     ? L("图片已粘贴，正在检测，请稍等…","Image pasted. Checking it now…")
     : L("正在检测图片，请稍等…","Checking your images. Please wait…");
-  byId("image-check").showModal();
+  byId("image-check").hidden = false;
+  byId("workspace").setAttribute("aria-busy", "true");
+  byId("workspace").inert = true;
   return true;
 }
 
 function endImageCheck() {
-  byId("image-check").close();
+  byId("image-check").hidden = true;
+  byId("workspace").removeAttribute("aria-busy");
+  byId("workspace").inert = false;
   IN_FLIGHT.delete("checking-image");
 }
 
@@ -450,10 +465,35 @@ function initMotionEditor() {
   showMotionState();
 }
 
+function addRecipes(select, key) {
+  const groups = META.performance_recipes.by_state;
+  for (const state of [key, ...Object.keys(groups).filter(k => k !== key)]) {
+    const group = document.createElement("optgroup");
+    const title = Array.from(byId("motion-state").options).find(o => o.value === state)?.text || state;
+    group.label = state === key ? L("当前动作 · ", "Current · ") + title : title;
+    for (const recipe of groups[state] || []) {
+      const option = new Option(L(recipe.label_zh, recipe.label_en), recipe.id);
+      option.title = L(recipe.desc_zh, recipe.desc_en);
+      group.append(option);
+    }
+    select.append(group);
+  }
+}
+
+function chooseRecipe() {
+  if (byId("motion-recipe").value) {
+    byId("motion-mode").value = "doll";
+    if (byId("motion-eyes").value !== "off") byId("motion-eyes").value = "auto";
+  }
+  editMotion();
+}
+
 function showMotionState() {
   const key = byId("motion-state").value;
   const st = motionEdits.get(key) || STATUS.motion_settings[key];
-  byId("motion-mode").value = st.motion_mode;
+  const mode = byId("motion-mode");
+  mode.querySelector('[value="poses"]').disabled = !STATUS.pose_tracks?.includes(key);
+  mode.value = st.motion_mode;
   byId("motion-lock").checked = st.motion_locked;
   byId("motion-kind").value = st.motion_preset;
   byId("motion-strength").value = st.motion_strength;
@@ -462,7 +502,23 @@ function showMotionState() {
   byId("motion-lag").checked = st.follow_through;
   byId("motion-alt").checked = st.use_bframe;
   byId("motion-alt-label").hidden = !STATUS.bframes_present.includes(key);
+  const recipes = byId("motion-recipe");
+  byId("recipe-title").textContent = L("角色表演","Character performance");
+  byId("cycle-title").textContent = L("自然眨眼间隔","Natural blink interval");
+  recipes.replaceChildren(new Option(L("跟随人物动作","Follow base action"), ""));
+  addRecipes(recipes, key);
+  recipes.value = mode.value === "doll" ? st.performance_recipe || "" : "";
+  const engine = byId("pose-engine");
+  engine.value = st.pose_engine || "standard";
+  engine.disabled = !!st.motion_locked;
+  for (const option of engine.options) {
+    option.disabled = option.value !== "standard" && STATUS.rife_status !== "ready";
+  }
+  byId("pose-status").textContent = CS_I18N.t("perf." + (STATUS.rife_status || "missing"));
+  byId("motion-natural").checked = !!st.natural_blink_cycle;
+  byId("motion-natural").disabled = !st.blink || mode.value === "poses";
   MotionEditor.select(key);
+  if (typeof EyeStudio !== "undefined") EyeStudio.updateFriendlyBanner(key);
   refreshMotionTrial(key, st);
 }
 
@@ -474,8 +530,17 @@ function editMotion(changedPreset = false) {
   }
   const key = byId("motion-state").value;
   const original = motionEdits.get(key) || STATUS.motion_settings[key];
+  if (byId("motion-mode").value==="doll" && !STATUS.doll_library.items[byId("motion-kind").value]) {
+    if(changedPreset) byId("motion-mode").value="performance";
+    else byId("motion-kind").value=STATUS.doll_library.suggested[key];
+  }
+  if (changedPreset || byId("motion-mode").value !== "doll") byId("motion-recipe").value = "";
+  byId("motion-natural").disabled = eye.value === "off" || byId("motion-mode").value === "poses";
   const draft = {
     ...original,
+    performance_recipe:byId("motion-recipe").value,
+    pose_engine:byId("pose-engine").value,
+    natural_blink_cycle:byId("motion-natural").checked,
     motion_mode:byId("motion-mode").value,
     motion_locked:byId("motion-lock").checked,
     motion_preset:byId("motion-kind").value,
@@ -498,15 +563,22 @@ function resetMotion() {
 }
 
 function refreshMotionTrial(key, settings) {
-  const dirty = motionEdits.size;
-  const still = settings.motion_preset === "still";
+  const dirty = motionEdits.size || (MotionEditor.timing() ? 1 : 0);
+  for (const id of ["motion-kind","motion-effect","motion-eyes","motion-alt"])
+    byId(id).disabled = settings.motion_mode === "poses";
+  byId("motion-editor").dataset.mode = settings.motion_mode;
+  const still = settings.motion_preset === "still" || settings.motion_mode === "poses";
+  const doll = settings.motion_mode === "doll";
+  // RC15: Unified EyeTimeline works across ALL modes including doll mode!
+  for (const option of byId("motion-eyes").options) option.disabled = false;
+  byId("motion-alt-label").hidden = doll || settings.motion_mode==="poses" || !STATUS.bframes_present.includes(key);
   byId("motion-strength").disabled = still;
   byId("motion-lag").disabled = still || !settings.motion_strength;
   byId("motion-percent").value = still ? "—" : settings.motion_strength + "%";
   byId("motion-reset").disabled = !motionEdits.has(key);
   byId("motion-note").textContent = dirty
-    ? L("已调整 " + dirty + " 个动作。点击下方按钮保存并生成动画。", dirty + " edits. Build to save your changes.")
-    : L("切换指针即可单独试播。眼神和泪光需要先识别或标注双眼。","Select a cursor to try it. Eye effects and tears need detected or marked eyes.");
+    ? !motionEdits.size ? L("已调整整套时长，生成后保存。","Loop length changed. Build to save.") : L("已调整 " + dirty + " 个动作。点击下方按钮保存并生成动画。", dirty + " edits. Build to save your changes.")
+    : "";
   byId("anim-preview-area").hidden = !!dirty;
   byId("open-preview-html").hidden = !!dirty;
   byId("btn-gate4").hidden = !!dirty;
@@ -525,8 +597,21 @@ function refreshMotionTrial(key, settings) {
   }
   byId("motion-message").textContent = L("正在试播…","Preparing…");
   motionTimer = setTimeout(() => {
-    pendingTrial = {id, project:CURRENT, state:key, settings};
-    playMotionTrial();
+    if (id !== motionSerial || ACTIVE_TAB !== 3) return;
+    const render = () => {
+      pendingTrial = {id, project:CURRENT, state:key, settings};
+      playMotionTrial();
+    };
+    // Reuse the generated, seekable strip only while it represents the selected version.
+    const saved = byId("motion-view").value === "saved";
+    const version = STATUS.manifest.artifact_versions?.animated_built;
+    if (version && !STATUS.stale_artifacts.animated && STATUS.assets.animated_gif_exists
+        && ["ready", "unapproved"].includes(STATUS.exports?.animated_stickers_status)
+        && (saved || (!motionEdits.has(key) && !MotionEditor.timing()))) {
+      const src = "/files/" + encodeURIComponent(CURRENT) + "/previews/tracks/"
+        + encodeURIComponent(key) + "-combo.png?v=" + encodeURIComponent(version);
+      MotionEditor.picture(src, id, render);
+    } else render();
   }, 220);
 }
 
@@ -538,13 +623,17 @@ async function playMotionTrial() {
   previewBusy = true;
   try {
     const result = await api("/api/projects/" + encodeURIComponent(project) + "/motion-preview",
-      "POST", {state, settings:byId("motion-view").value==="saved" ? STATUS.motion_settings[state] : settings, atlas:true});
+      "POST", {state, settings:byId("motion-view").value==="saved" ? STATUS.motion_settings[state] : settings, timing:byId("motion-view").value==="saved" ? null : MotionEditor.timing(), atlas:true});
     if (id !== motionSerial || project !== CURRENT) return;
     MotionEditor.play(result, id);
   } catch {
     if (id === motionSerial) {
       byId("motion-trial").hidden = true;
-      byId("motion-message").textContent = L("试播失败，请重新选择动作。","Preview failed. Choose a movement to retry.");
+      const active = byId("motion-view").value==="saved" ? STATUS.motion_settings[state] : settings;
+      byId("motion-message").textContent = active.motion_mode === "poses"
+        && active.pose_engine?.startsWith("rife") && STATUS.rife_status !== "ready"
+        ? L("本机无法使用 RIFE，请在「关键图」中选择标准补帧。","RIFE unavailable. Choose standard interpolation under Key poses.")
+        : L("试播失败，请重新选择动作。","Preview failed. Choose a movement to retry.");
     }
   } finally {
     previewBusy = false;

@@ -13,12 +13,19 @@ from PIL import Image, ImageDraw
 
 from cursor_studio.core.palette import hex_to_rgba
 from cursor_studio.core.motion import MotionRig, PARTICLE_LABELS, motion_settings
+from cursor_studio.core.eyes import (
+    EYE_PIPELINE_VERSION,
+    get_cached_eye_rig,
+    render_eye_frame,
+    render_eye_sequence_for_sprite,
+    resolve_unified_eye_plan,
+)
 
 # Authoritative rendering algorithm version shared across animation preview,
 # animation cache, Gate 4 revision fingerprints, packaging cache, and verifier.
 # Bump ONLY when rendered frames actually change (never bind blindly to package version).
-ANIMATION_ENGINE_VERSION = "v5"
-EYE_DETECTOR_VERSION = "v4"
+ANIMATION_ENGINE_VERSION = "v7.1"
+EYE_DETECTOR_VERSION = EYE_PIPELINE_VERSION
 
 
 def _detect_eyes_face_enclosed(
@@ -280,11 +287,21 @@ def detect_eyes_universal(
     eye_hint_rgb: Optional[List[int]] = None,
 ) -> List[Tuple[float, float, float, float]]:
     """
-    Detect a symmetric pair of open anime/mascot eyes inside the upper-middle face ROI.
-    Pass 1 isolates the bright/warm face interior to robustly detect dark-brown/black/vivid
-    irises without merging into dark hair; Pass 2 falls back to a general contrast/chromatic
-    detector for colored-skin or dark-furred mascots with strict symmetry guards.
+    RC15 Semantic Eye Detector wrapper:
+    Delegates directly to `cursor_studio.core.eyes` (iris-anchored, bangs-aware,
+    closed-eye/wink/prop-occlusion safe) with non-human mascot fallback ONLY when
+    no human face/closed-eye/occlusion was detected.
     """
+    rig = get_cached_eye_rig(sprite, eye_hint_rgb=eye_hint_rgb, build_layers=False)
+    if rig.can_animate and not rig.degraded and len(rig.eyes) >= 2:
+        return rig.eye_tuples()
+    # Hard protection: NEVER fall back to legacy heuristics on closed eyes, winks, or occlusions!
+    if rig.open_state in ("closed", "wink_left", "wink_right", "occluded"):
+        return []
+    if rig.is_human_skin and rig.reason_code in ("eyes_too_small", "hair_occluded", "prop_occluded"):
+        return []
+
+    # Non-human / stylized mascot fallback (e.g. colored-fur/robotic/pixel mascots)
     arr = np.array(sprite.convert("RGBA")).astype(np.float32)
     bbox = sprite.getbbox()
     if not bbox:
@@ -292,14 +309,12 @@ def detect_eyes_universal(
     bx0, by0, bx1, by1 = bbox
     bw, bh = max(1, bx1 - bx0), max(1, by1 - by0)
 
-    # Pass 1: Face-enclosed skin/bright-face interior detection
-    face_eyes = _detect_eyes_face_enclosed(arr, bx0, by0, bw, bh, eye_hint_rgb=eye_hint_rgb)
-    if _credible_pair(face_eyes, arr, bbox):
-        return face_eyes
-
-    small = _small_eye_pair(arr, bx0, by0, bw, bh)
-    if _credible_pair(small, arr, bbox):
-        return small
+    if not rig.is_human_skin:
+        small = _small_eye_pair(arr, bx0, by0, bw, bh)
+        if _credible_pair(small, arr, bbox):
+            return small
+    else:
+        return []
 
     # Pass 2: General dark/chromatic fallback (for colored/dark-skinned/furred mascots)
     fx0 = bx0 + int(bw * 0.24)
@@ -465,67 +480,40 @@ def apply_eye_blink(
     wink: bool = False,
     wink_right: bool = False,
 ) -> Image.Image:
+    """
+    RC15 Layered Eyelid Blink Renderer (replaces legacy RC14 solid-color peach oval).
+    Maps `blink_amount` [0..1] to continuous `eye_openness = 1 - blink_amount` and
+    delegates to `cursor_studio.core.eyes.render_eye_frame` (preserving hair bangs,
+    eyebrows, cheek blush gradients, and original eyelash color!).
+    """
+    im = sprite if sprite.mode == "RGBA" else sprite.convert("RGBA")
     if blink_amount <= 0.02 or len(eyes) < 2:
-        return sprite
+        return im.copy()
 
-    arr = np.array(sprite.convert("RGBA"), dtype=np.float32)
-    H, W = arr.shape[:2]
-    out = arr.copy()
-    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-    e1, e2 = eyes[0], eyes[1]
-    face_ang = math.atan2(e2[1] - e1[1], e2[0] - e1[0])
-
-    for ex, ey, rx, ry in (eyes[1:] if wink_right else eyes[:1] if wink else eyes):
-        sy = min(H - 2, int(round(ey + ry + 5.0)))
-        sx = int(round(ex))
-        patch = arr[max(0, sy - 3) : min(H, sy + 4), max(0, sx - 5) : min(W, sx + 6)]
-        bright = patch[(patch[:, :, 3] > 200) & (0.299 * patch[:, :, 0] + 0.587 * patch[:, :, 1] + 0.114 * patch[:, :, 2] > 160)]
-        opaque = patch[patch[:,:,3] > 180]
-        if len(opaque) < 3:
-            continue
-        skin_rgb = np.median((bright if len(bright) >= len(opaque)/2 else opaque)[:,:3], axis=0)
-
-        ca, sa = math.cos(-face_ang), math.sin(-face_ang)
-        lx = (xx - ex) * ca - (yy - ey) * sa
-        ly = (xx - ex) * sa + (yy - ey) * ca - 1.0
-        erx, ery = rx * 1.38, ry * 1.46
-        ell = (lx / max(1.0, erx)) ** 2 + (ly / max(1.0, ery)) ** 2
-
-        if blink_amount < 0.85:
-            lid_y = -ery + (2.0 * ery) * (blink_amount * 0.94)
-            mask = np.clip((1.15 - ell) / 0.25, 0.0, 1.0) * np.clip((lid_y - ly) / 2.4, 0.0, 1.0)
-        else:
-            mask = np.clip((1.20 - ell) / 0.25, 0.0, 1.0)
-
-        mask = mask * (out[:, :, 3] > 180)
-        m3 = mask[:, :, None]
-        out[:, :, :3] = out[:, :, :3] * (1.0 - m3) + skin_rgb.reshape(1, 1, 3) * m3
-
-    res = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
-
-    # Draw 2x supersampled tapered curved eyelash arcs
-    ov2 = Image.new("RGBA", (W * 2, H * 2), (0, 0, 0, 0))
-    d2 = ImageDraw.Draw(ov2)
-    ca, sa = math.cos(face_ang), math.sin(face_ang)
-    sc_w = W / 256.0
-    for ex, ey, rx, ry in (eyes[1:] if wink_right else eyes[:1] if wink else eyes):
-        lash_y = -ry * 0.62 + ry * 0.95 * blink_amount
-        hw = rx * 1.18
-        arch = min(.63*ry, (2.4 + 2.6 * blink_amount)*sc_w) * smile_curve
-        pts = []
-        for k in range(15):
-            u = -1.0 + 2.0 * k / 14.0
-            lx = u * hw
-            ly = lash_y - arch * (1.0 - u * u)
-            pts.append(((ex + lx * ca - ly * sa) * 2.0, (ey + lx * sa + ly * ca) * 2.0))
-        for k in range(len(pts) - 1):
-            um = -1.0 + 2.0 * (k + 0.5) / 14.0
-            tw = max(2, int(round((2.6 + 3.0 * (1.0 - um * um)) * sc_w)))
-            d2.line([pts[k], pts[k + 1]], fill=(outline_rgba[0], outline_rgba[1], outline_rgba[2], 245), width=tw)
-
-    res.alpha_composite(ov2.resize((W, H), Image.Resampling.LANCZOS), (0, 0))
-    res.putalpha(sprite.convert("RGBA").getchannel("A"))
-    return res
+    w, h = im.size
+    # Support both native-size eye tuples and canonical 256px coordinates if x exceeds w
+    max_x = max(float(e[0]) for e in eyes[:2])
+    if max_x > w * 1.02 and w < 256:
+        ovr_256 = [[float(e[0]), float(e[1]), float(e[2]), float(e[3])] for e in eyes[:2]]
+    else:
+        sx256 = 256.0 / float(max(1, w))
+        sy256 = 256.0 / float(max(1, h))
+        ovr_256 = [
+            [float(e[0]) * sx256, float(e[1]) * sy256, float(e[2]) * sx256, float(e[3]) * sy256]
+            for e in eyes[:2]
+        ]
+    rig = get_cached_eye_rig(im, eye_override=ovr_256, build_layers=True)
+    openness = float(np.clip(1.0 - float(blink_amount), 0.0, 1.0))
+    lo = openness if not wink_right else 1.0
+    ro = openness if not wink else 1.0
+    smile_arch = max(0.0, float(smile_curve) - 1.0) if smile_curve > 1.0 else 0.0
+    return render_eye_frame(
+        im,
+        rig,
+        left_openness=lo,
+        right_openness=ro,
+        smile_arch=smile_arch,
+    )
 
 
 def warp_rgba_premul(img: Image.Image, src_x: np.ndarray, src_y: np.ndarray) -> Image.Image:
@@ -833,94 +821,62 @@ def resolve_blink_plan(
     palette: Dict[str, object],
     eye_override: Optional[List[List[float]]] = None,
     blink_sprite: Optional[Image.Image] = None,
+    half_blink_sprite: Optional[Image.Image] = None,
+    seq_eye_sprites: Optional[List[Image.Image]] = None,
 ) -> Dict[str, object]:
     """
     Single source of truth for blink decision shared by:
       - `animate_sprite_frames` (Windows 256px, Preview 256px, macOS 320px)
-      - `StudioService.get_state_eye_info`
-      - `StudioService.get_all_states_eye_summary`
-    Always detects eyes & evaluates `blink_sprite` IoU in canonical 256x256 space so summary,
-    inspector, Windows .ani, and macOS .cape make 100% identical blink decisions.
+      - `doll_motion.generate_frames` & `doll_motion.generate`
+      - `StudioService.get_state_eye_info` & `get_all_states_eye_summary`
+    Delegates directly to `cursor_studio.core.eyes.resolve_unified_eye_plan` in canonical 256x256 space.
     """
     base = sprite.convert("RGBA")
     H, W = base.size[1], base.size[0]
     sc = W / 256.0
-    want_blink = bool(state_spec.get("blink", False))
-
-    raw_ovr_count = len(eye_override) if isinstance(eye_override, (list, tuple)) else 0
-    override_256 = _normalize_eye_override_256(eye_override)
-    override_valid = len(override_256) >= 2
-    partial_override = (raw_ovr_count > 0) and not override_valid
-
     base_256 = base if (W, H) == (256, 256) else base.resize((256, 256), Image.Resampling.LANCZOS)
-    auto_256: List[Tuple[float, float, float, float]] = []
-    if want_blink or override_valid or partial_override:
-        auto_256 = detect_eyes_universal(base_256, palette.get("eye_hint_rgb"))
 
-    rig_points = state_spec.get("rig_points", {})
-    if "left_eye" in rig_points or "right_eye" in rig_points:
-        # Explicitly positioned handles take precedence, preserving annotated radii.
-        previous = override_256 if override_valid else auto_256
-        if len(previous) == 2 or {"left_eye", "right_eye"} <= rig_points.keys():
-            pair = []
-            for index, key in enumerate(("left_eye", "right_eye")):
-                prior = previous[index] if len(previous) == 2 else (0, 0, 9, 8)
-                x, y = rig_points.get(key, (prior[0]/256, prior[1]/256))
-                pair.append((x*256, y*256, prior[2], prior[3]))
-            if pair[1][0]-pair[0][0] > 4:
-                override_256 = pair
-                override_valid = True
+    override_256 = _normalize_eye_override_256(eye_override)
+    raw_ovr_count = len(eye_override) if isinstance(eye_override, (list, tuple)) else 0
+    partial_override = (raw_ovr_count > 0) and len(override_256) < 2
 
-    blink_present = blink_sprite is not None
-    blink_comp_256: Optional[Image.Image] = None
-    blink_comp_out: Optional[Image.Image] = None
-    blink_rejected = False
-    if (want_blink and blink_sprite is not None and not override_valid
-            and state_spec.get("eye_style", "blink") in ("blink","auto","double")):
-        blink_256 = blink_sprite.convert("RGBA")
-        if blink_256.size != (256, 256):
-            blink_256 = blink_256.resize((256, 256), Image.Resampling.LANCZOS)
-        blink_comp_256 = composite_blink_reference(base_256, blink_256, eyes=auto_256)
-        if blink_comp_256 is not None:
-            if (W, H) == (256, 256):
-                blink_comp_out = blink_comp_256
-            else:
-                scaled_auto = [(x * sc, y * sc, rx * sc, ry * sc) for x, y, rx, ry in auto_256]
-                blink_comp_out = composite_blink_reference(base, blink_sprite, eyes=scaled_auto)
-                if blink_comp_out is None:
-                    blink_comp_out = blink_comp_256.resize((W, H), Image.Resampling.LANCZOS)
-        else:
-            blink_rejected = True
+    plan = resolve_unified_eye_plan(
+        base_256,
+        state_spec=state_spec,
+        palette=palette,
+        eye_override=[[v for v in e] for e in override_256] if len(override_256) >= 2 else None,
+        blink_sprite=blink_sprite,
+        half_blink_sprite=half_blink_sprite,
+        seq_eye_sprites=seq_eye_sprites,
+    )
 
-    if not want_blink:
-        status = "no_blink"
-        eff_256: List[Tuple[float, float, float, float]] = []
-    elif override_valid:
-        status = "override"
-        eff_256 = override_256
-    elif blink_comp_out is not None:
-        status = "blink_sprite"
-        eff_256 = auto_256
-    elif len(auto_256) >= 2:
-        status = "auto"
-        eff_256 = auto_256
-    else:
-        status = "missing_eyes"
-        eff_256 = []
+    eff_scaled = [(x * sc, y * sc, rx * sc, ry * sc) for x, y, rx, ry in plan["effective_eyes"]]
+    fused_out = plan["fused_closed"]
+    if fused_out is not None and (W, H) != (256, 256):
+        fused_out = fused_out.resize((W, H), Image.Resampling.LANCZOS)
 
-    eff_scaled = [(x * sc, y * sc, rx * sc, ry * sc) for x, y, rx, ry in eff_256]
     return {
-        "status": status,
-        "will_blink": status in ("override", "blink_sprite", "auto"),
-        "blink_enabled": want_blink,
-        "auto_eyes_256": [[round(v, 1) for v in e] for e in auto_256],
+        "status": plan["status"],
+        "will_blink": plan["will_blink"],
+        "blink_enabled": bool(state_spec.get("blink", False)),
+        "auto_eyes_256": plan["auto_eyes_256"],
         "override_eyes_256": [[round(v, 1) for v in e] for e in override_256],
         "partial_override": partial_override,
         "effective_eyes": eff_scaled,
-        "blink_sprite_exists": blink_present,
-        "blink_sprite_usable": blink_comp_out is not None,
-        "blink_sprite_rejected": blink_rejected,
-        "blink_comp": blink_comp_out,
+        "blink_sprite_exists": blink_sprite is not None,
+        "blink_sprite_usable": plan["blink_sprite_usable"],
+        "blink_sprite_rejected": plan["blink_sprite_rejected"],
+        "blink_comp": fused_out,
+        # RC15 semantic metadata
+        "tier": plan["tier"],
+        "reason_code": plan["reason_code"],
+        "message_zh": plan["message_zh"],
+        "message_en": plan["message_en"],
+        "degraded": plan["degraded"],
+        "open_state": plan["open_state"],
+        "confidence": plan["confidence"],
+        "can_gaze": plan["can_gaze"],
+        "expression": plan["expression"],
     }
 
 
@@ -932,8 +888,21 @@ def animate_sprite_frames(
     eye_override: Optional[List[List[float]]] = None,
     b_frame_sprite: Optional[Image.Image] = None,
     blink_sprite: Optional[Image.Image] = None,
+    fps: int = 12,
+    half_blink_sprite: Optional[Image.Image] = None,
+    seq_eye_sprites: Optional[List[Image.Image]] = None,
+    natural_blink_cycle: bool = False,
 ) -> List[Image.Image]:
-    """Generate `n_frames` seamless periodic Live2D frames for any character sprite."""
+    """
+    RC16 Unified Animation Renderer:
+    1. When an explicit RC16 51-recipe choreography (`performance_recipe`) is selected and
+       no B-frame override is active, delegates cleanly to `performance_director.render_coordinated_doll_frames`.
+    2. Otherwise computes continuous EyeTimeline eye frames in ORIGINAL STATIC COORDINATES first
+       (with optional decoupled multi-second `natural_blink_cycle` reusing body warps!)
+       and applies unified `MotionRig` head/body mesh deformation AFTER eye rendering so eyes
+       always stay 100% locked to the moving head!
+    3. Composites foreground particles & preserves exact alpha.
+    """
     base = sprite.convert("RGBA")
     H, W = base.size[1], base.size[0]
     bbox = base.getbbox()
@@ -941,96 +910,105 @@ def animate_sprite_frames(
         return [base.copy() for _ in range(n_frames)]
     settings = motion_settings(state_spec)
     particle = settings["particle"]
-    outline_rgba = hex_to_rgba(str(palette.get("outline", "#1D2038")))
+    effect = state_spec.get("layout", {}).get("effect", 100)
+    use_long_cycle = bool(natural_blink_cycle or settings.get("natural_blink_cycle", False))
 
-    plan = resolve_blink_plan(
+    # RC16 51-Recipe Hierarchical Choreography fast path when explicitly chosen!
+    if settings.get("performance_recipe") and b_frame_sprite is None and W == H:
+        from .performance_director import render_coordinated_doll_frames
+        frames = render_coordinated_doll_frames(
+            base,
+            dict(state_spec),
+            dict(palette),
+            n_frames=n_frames,
+            fps=fps,
+            out_size=W,
+            eye_override=eye_override,
+            blink_sprite=blink_sprite,
+            half_blink_sprite=half_blink_sprite,
+            seq_eye_sprites=seq_eye_sprites,
+            natural_blink_cycle=use_long_cycle,
+        )
+        if particle != "none" and effect > 0:
+            p2 = resolve_blink_plan(base, {**state_spec, "blink": True}, palette, eye_override=eye_override)
+            tear_eyes = p2["effective_eyes"]
+            out_p: List[Image.Image] = []
+            for idx, fr in enumerate(frames):
+                t = (idx % max(1, n_frames)) / float(max(1, n_frames))
+                overlay = render_particles(particle, W, bbox, t, palette, tear_eyes)
+                if effect < 100:
+                    overlay.putalpha(overlay.getchannel("A").point(lambda v: v * effect / 100))
+                cp = fr.copy()
+                cp.alpha_composite(overlay)
+                out_p.append(cp)
+            return out_p
+        return frames
+
+    # Optional multi-second decoupled natural blink cycle on classic/natural paths too
+    from .eyes import compute_natural_cycle_multiplier
+    from .eyes.compositor import effective_expression
+    expr_req = effective_expression(state_spec)
+    mult = (
+        compute_natural_cycle_multiplier(
+            n_frames,
+            fps,
+            expr_req,
+            state_key=str(state_spec.get("key") or "Normal"),
+            blink_enabled=bool(settings.get("blink", True)),
+        )
+        if (use_long_cycle and b_frame_sprite is None)
+        else 1
+    )
+    total_frames = n_frames * mult
+
+    # Step 1: Unified RC16 Eye Timeline in original static coordinates (BEFORE body mesh warp!)
+    eye_frames, plan, eye_tl = render_eye_sequence_for_sprite(
         base,
         state_spec=state_spec,
         palette=palette,
+        n_frames=total_frames,
+        fps=fps,
         eye_override=eye_override,
         blink_sprite=blink_sprite,
+        half_blink_sprite=half_blink_sprite,
+        seq_eye_sprites=seq_eye_sprites,
     )
-    eyes = plan["effective_eyes"]
-    blink_comp = plan["blink_comp"]
-    tear_eyes = eyes
-    if particle in ("tears", "blush") and not eyes:
-        tear_eyes = resolve_blink_plan(base, {**state_spec, "blink": True}, palette,
-                                      eye_override=eye_override)["effective_eyes"]
 
-    eye_style = settings["eye_style"]
-    effect = state_spec.get("layout", {}).get("effect", 100)
-    img_open = base
-    if plan["status"] == "blink_sprite" and blink_comp is not None:
-        img_shut = blink_comp
-        img_half = apply_eye_blink(base, eyes, 0.48, outline_rgba=outline_rgba) if len(eyes) >= 2 else Image.blend(base, blink_comp, 0.5)
-    elif plan["status"] in ("override", "auto") and len(eyes) >= 2:
-        if eye_style == "glance":
-            # Move only the iris interiors. The lids and silhouette stay put.
-            yy, xx = np.mgrid[:H, :W].astype(np.float32)
-            shift = np.zeros_like(xx)
-            for x, y, rx, ry in eyes:
-                radial = ((xx-x)/rx)**2 + ((yy-y)/ry)**2
-                shift += .27*rx*np.clip(1-radial/1.34,0,1)
-            img_shut = warp_rgba_premul(base, xx-shift, yy)
-            img_half = warp_rgba_premul(base, xx+shift, yy)
-        elif eye_style == "glint":
-            img_shut = base.copy()
-            pen = ImageDraw.Draw(img_shut)
-            for x, y, rx, ry in eyes:
-                _draw_sparkle(pen, x - .18*rx, y - .18*ry, .65*min(rx, ry), (255, 255, 255, 255))
-            img_half = Image.blend(base, img_shut, .45)
-        else:
-            depth = .57 if eye_style == "sleepy" else 1.
-            side = {"wink": eye_style == "wink", "wink_right": eye_style == "wink_right"}
-            img_half = apply_eye_blink(base, eyes, depth*.58, outline_rgba, **side)
-            img_shut = apply_eye_blink(base, eyes, depth, outline_rgba, **side)
-    else:
-        img_half = img_open
-        img_shut = img_open
+    sc = W / 256.0
+    eyes = [(x * sc, y * sc, rx * sc, ry * sc) for x, y, rx, ry in plan["effective_eyes"]]
+    tear_eyes = eyes
+    if (particle in ("tears", "blush") or settings["motion_mode"] == "performance") and not eyes:
+        p2 = resolve_blink_plan(base, {**state_spec, "blink": True}, palette, eye_override=eye_override)
+        tear_eyes = p2["effective_eyes"]
+        if settings["motion_mode"] == "performance":
+            eyes = tear_eyes
 
     rig = MotionRig(base.size, bbox, eyes, settings, sprite=base)
     alternate = None
     if b_frame_sprite is not None and settings["use_bframe"]:
         alternate = b_frame_sprite.convert("RGBA").resize(base.size, Image.Resampling.LANCZOS)
-    # Keep the original Normal preview timing. Spread other blinks across the
-    # contact sheet, with open frames at the seam and no overlap with a B pose.
-    state_id = int(state_spec.get("id", 1))
-    blink_center = round(n_frames * .72)
-    if n_frames >= 12 and alternate is None and state_id != 1:
-        phase = ((state_id - 1) * .61803398875) % 1
-        blink_center = 2 + int((n_frames - 5) * phase)
-    if alternate is not None:
-        blink_center = 2 if n_frames >= 20 else (max(1, min(round(n_frames * .87), n_frames - 3)) if n_frames >= 6 else max(0, n_frames // 2))
-    # Fit the complete gesture inside the cycle. Four-frame blinks close quickly
-    # and relax through a shallower lid pose. Tiny loops keep both seam frames open.
-    if 6 <= n_frames < 12 and alternate is None:
-        blink_center = min(blink_center, n_frames-3)
-    schedule = {blink_center-1: img_half, blink_center: img_shut,
-                blink_center+1: img_shut, blink_center+2: Image.blend(img_open, img_half, .7)}
-    if eye_style == "double" and n_frames >= 12 and alternate is None:
-        blink_center = min(n_frames-9, max(2, blink_center-3))
-        schedule = {j+k: frame for j in (blink_center,blink_center+5)
-                    for k,frame in enumerate((img_half,img_shut,img_half),start=-1)}
-    elif eye_style == "auto" and n_frames < 10:
-        schedule = {}
-    if eye_style == "sleepy" and alternate is None and img_shut is not base:
-        lids = [img_open] + [apply_eye_blink(base, eyes, .57*k/5, outline_rgba) for k in range(1,6)]
-    else:
-        lids = None
+
+    transitions = None
+    if alternate is not None and settings["motion_mode"] == "performance" and n_frames >= 4:
+        from .keyposes import interpolate
+        transitions = interpolate([base, alternate], n_frames)
+
+    open_cache: Dict[int, Image.Image] = {}
     frames: List[Image.Image] = []
-    for i in range(n_frames):
-        t = i / float(n_frames)
-        cur_base = img_open
-        if alternate is not None and .25 <= t < .75:
+    for i in range(total_frames):
+        bi = i % n_frames
+        t = bi / float(n_frames)
+        if transitions is not None:
+            cur_base = transitions[bi]
+        elif alternate is not None and 0.25 <= t < 0.75:
             cur_base = alternate
-        elif lids is not None:
-            depth = (.5 - .5*math.cos(math.tau*t))**2
-            cur_base = lids[round(5*depth)]
-        elif eye_style == "glance":
-            shift = math.tanh(1.7*math.sin(math.tau*t))
-            cur_base = Image.blend(base, img_shut if shift > 0 else img_half, abs(shift))
-        elif 0 < i < n_frames-1:
-            cur_base = schedule.get(i, img_open)
+        else:
+            cur_base = eye_frames[i]
+
+        can_reuse = (transitions is None and alternate is None and eye_tl[i].is_identity)
+        if can_reuse and bi in open_cache:
+            frames.append(open_cache[bi])
+            continue
 
         if settings["motion_preset"] == "still" or not settings["motion_strength"]:
             warped = cur_base.copy()
@@ -1039,7 +1017,9 @@ def animate_sprite_frames(
         if particle != "none" and effect > 0:
             overlay = render_particles(particle, W, bbox, t, palette, tear_eyes)
             if effect < 100:
-                overlay.putalpha(overlay.getchannel("A").point(lambda v: v*effect/100))
+                overlay.putalpha(overlay.getchannel("A").point(lambda v: v * effect / 100))
             warped.alpha_composite(overlay)
+        if can_reuse:
+            open_cache[bi] = warped
         frames.append(warped)
     return frames

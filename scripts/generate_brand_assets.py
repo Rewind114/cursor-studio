@@ -1,6 +1,6 @@
 """
 Generate original Cursor Studio brand visuals, five distinct demo mascots,
-real software-rendered showcase figures, and the RC10 Demo Themes archive.
+real software-rendered showcase figures, and the Demo Themes archive.
 
 - Zero paid API calls, zero external downloads, zero private user images.
 - Use only the synthetic samples below for temporary pipeline tests.
@@ -21,6 +21,7 @@ from PIL import Image, ImageDraw, ImageFont
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
+from cursor_studio import __version__
 from cursor_studio.core.layout_engine import compose_cursor_frame, compose_pointer_only_frame
 from cursor_studio.core.live2d_animator import detect_eyes_universal
 from cursor_studio.core.pointer_engine import render_pointer_icon
@@ -545,8 +546,8 @@ def render_banner(docs_assets: Path, projects: tuple[Path, ...]) -> None:
 def generate_showcase_assets_and_demo_themes(mascots: Dict[str, Path]) -> None:
     docs_assets = REPO_ROOT / "docs" / "assets"
     docs_assets.mkdir(parents=True, exist_ok=True)
-    rc10_dir = REPO_ROOT / "dist" / "rc10"
-    rc10_dir.mkdir(parents=True, exist_ok=True)
+    release_dir = REPO_ROOT / "dist" / "rc20"
+    release_dir.mkdir(parents=True, exist_ok=True)
 
     f_h2 = _load_font(24, bold=True)
     f_md = _load_font(18, bold=True)
@@ -656,8 +657,8 @@ def generate_showcase_assets_and_demo_themes(mascots: Dict[str, Path]) -> None:
 
         render_fox_examples(docs_assets, p_fox, m_fox["palette"])
 
-        # ---- H. Build dist/rc10/Cursor-Studio-v1.0.0rc10-Demo-Themes.zip ----
-        demo_themes_zip = rc10_dir / "Cursor-Studio-v1.0.0rc10-Demo-Themes.zip"
+        # ---- H. Build dist/rc20/Cursor-Studio-v1.0.0rc20-Demo-Themes.zip ----
+        demo_themes_zip = release_dir / f"Cursor-Studio-v{__version__}-Demo-Themes.zip"
         with zipfile.ZipFile(demo_themes_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=5) as zf:
             for project in projects:
                 pname = project.name
@@ -671,7 +672,7 @@ def generate_showcase_assets_and_demo_themes(mascots: Dict[str, Path]) -> None:
             zf.writestr(
                 "README.txt",
                 (
-                    "Cursor Studio v1.0.0rc10 — Original Open-Source Demo Cursor Themes\n"
+                    f"Cursor Studio v{__version__} — Original Open-Source Demo Cursor Themes\n"
                     "=================================================================\n\n"
                     "Included original demo characters (MIT / original procedural art):\n"
                     "  1. Sunny Fox (sunny_fox)  — Chibi Bold style, Animated C + PointerOnly\n"

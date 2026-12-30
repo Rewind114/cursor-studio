@@ -152,6 +152,7 @@ class ProjectManifest:
     source_image: str = ""  # relative POSIX path inside project dir
     pointer_style: str = "chibi_bold"
     motif: str = "star"
+    pointer_config: Dict[str, Any] = field(default_factory=dict)
     fps: int = 12
     n_frames: int = 24
     transparent_stickers: bool = True
@@ -161,6 +162,7 @@ class ProjectManifest:
     character_notes: str = ""
     character_analysis: Dict[str, Any] = field(default_factory=dict)
     quick_options: Dict[str, Any] = field(default_factory=dict)
+    portrait_eyes: List[List[float]] = field(default_factory=list)
     qa_reports: Dict[str, Any] = field(default_factory=dict)
     states: List[Dict[str, Any]] = field(default_factory=load_default_states)
     # Checkpoints & incremental render hashes
@@ -205,6 +207,8 @@ class ProjectManifest:
         if not src.is_file():
             return ""
         return "design:" + sha256_dict({
+            **({"portrait_eyes": self.portrait_eyes} if self.portrait_eyes else {}),
+            **({"pointer_config": self.pointer_config} if self.pointer_config else {}),
             "source": sha256_file(src),
             "palette": self.palette,
             "pointer_style": self.pointer_style,
@@ -239,8 +243,15 @@ class ProjectManifest:
         })
 
     def uses_blink_file(self, key: str) -> bool:
-        # Preserve the old six-cell blink file on disk when changing layouts.
-        return key != "Normal" or not self.sheet_layout or "sheet3" in self.raw_sheets or "all17" in self.raw_sheets
+        # Preserve the old six-cell blink file on disk when changing layouts,
+        # and also allow explicit RC15 AI eye keyframes (`eye_kf`) on any layout.
+        return (
+            key != "Normal"
+            or not self.sheet_layout
+            or "sheet3" in self.raw_sheets
+            or "all17" in self.raw_sheets
+            or "eye_kf" in self.raw_sheets
+        )
 
     def compute_pilot_revision(self, project_dir: Path) -> str:
         anc = project_dir / "pilot" / "style_anchor.png"
@@ -268,6 +279,7 @@ class ProjectManifest:
             "pointer_version": POINTER_VERSION,
             "pointer_style": self.pointer_style,
             "motif": self.motif,
+            **({"pointer_config": self.pointer_config} if self.pointer_config else {}),
             "palette": self.palette,
         })
 
@@ -277,14 +289,28 @@ class ProjectManifest:
             return ""
         bframe_hashes: Dict[str, str] = {}
         blink_hashes: Dict[str, str] = {}
+        half_blink_hashes: Dict[str, str] = {}
+        seq_eye_hashes: Dict[str, List[str]] = {}
         anim_specs: Dict[str, Any] = {}
         for st in self.states:
             k = str(st["key"])
+            if st.get("motion_mode") == "poses":
+                strip = project_dir / "raw" / f"poses_{k}.png"
+                bframe_hashes["poses_"+k] = sha256_file(strip) if strip.is_file() else ""
             bp = project_dir / "raw" / f"bframe_{k}.png"
             bframe_hashes[k] = sha256_file(bp) if bp.is_file() else ""
             blp = project_dir / "raw" / f"blink_{k}.png"
             if self.uses_blink_file(k) and blp.is_file():
                 blink_hashes[k] = sha256_file(blp)
+            hbp = project_dir / "raw" / f"halfblink_{k}.png"
+            if hbp.is_file():
+                half_blink_hashes[k] = sha256_file(hbp)
+            sq_files = sorted((project_dir / "raw").glob(f"eyeseq_{k}_*.png")) if (project_dir / "raw").is_dir() else []
+            if sq_files:
+                seq_eye_hashes[k] = [sha256_file(sf) for sf in sq_files[:8]]
+            mk_files = sorted((project_dir / "raw").glob(f"motionkf_{k}_*.png")) if (project_dir / "raw").is_dir() else []
+            if mk_files:
+                bframe_hashes[f"motionkf_{k}"] = sha256_dict({mf.name: sha256_file(mf) for mf in mk_files[:8]})
             anim_specs[k] = {
                 **render_settings(st),
                 "animated_pointer": bool(st.get("animated_pointer")),
@@ -301,6 +327,10 @@ class ProjectManifest:
         payload["animation_engine"] = ANIMATION_ENGINE_VERSION
         if blink_hashes:
             payload["blink_frames"] = blink_hashes
+        if half_blink_hashes:
+            payload["half_blink_frames"] = half_blink_hashes
+        if seq_eye_hashes:
+            payload["seq_eye_frames"] = seq_eye_hashes
         return sha256_dict(payload)
 
     def compute_pointer_only_revision(self) -> str:
@@ -308,6 +338,7 @@ class ProjectManifest:
             "pointer_version": POINTER_VERSION,
             "pointer_style": self.pointer_style,
             "motif": self.motif,
+            **({"pointer_config": self.pointer_config} if self.pointer_config else {}),
             "palette": self.palette,
             "fps": self.fps,
             "n_frames": self.n_frames,

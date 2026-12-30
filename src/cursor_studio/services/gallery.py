@@ -22,6 +22,16 @@ def save_track(directory, key, kind, frames):
     image.save(folder / f"{key}-{kind}.png", "PNG", compress_level=1)
 
 
+def track_length(folder, states, base):
+    steps = base
+    for state in states:
+        path = folder / "previews/tracks" / (state["key"] + "-combo.png")
+        if path.is_file() and path.resolve().is_relative_to(folder.resolve()):
+            with Image.open(path) as strip:
+                steps = max(steps, strip.height // strip.width)
+    return steps
+
+
 def export_gallery(svc, name):
     """Regenerate trusted HTML, bundle only the current states' display assets."""
     with svc._project_lock(name):
@@ -49,7 +59,7 @@ def export_gallery(svc, name):
         result = BytesIO()
         with tempfile.TemporaryDirectory() as temp, zipfile.ZipFile(result,"w",zipfile.ZIP_DEFLATED) as archive:
             path = Path(temp)/"index.html"
-            write_interactive_preview_html(path,m.display_title,m.states,spots,animated,m.palette.get("accent"),m.n_frames,m.fps)
+            write_interactive_preview_html(path,m.display_title,m.states,spots,animated,m.palette.get("accent"),track_length(folder, m.states, m.n_frames) if animated else m.n_frames,m.fps)
             archive.write(path,"index.html")
             for rel in files:
                 file = folder/rel

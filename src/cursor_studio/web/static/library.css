@@ -14,7 +14,7 @@ body:has(.studio-dialog[open]) { overflow:hidden }
 .studio-dialog::backdrop { background:#11163377 }
 .dialog-heading { justify-content:space-between; padding:12px 18px 10px 24px; border-bottom:1px solid var(--border) }
 .dialog-heading h2 { margin:0; font-size:20px }
-.dialog-heading button { width:40px; font-size:24px; line-height:1 }
+.studio-dialog .dialog-heading button { width:40px; font-size:24px; line-height:1 }
 .dialog-body { min-height:0; overflow:auto; padding:20px 24px; overscroll-behavior:contain }
 .dialog-notice {
   color:var(--muted); font-size:13px; line-height:1.5; padding:12px 24px;
@@ -146,4 +146,24 @@ body:has(.studio-dialog[open]) { overflow:hidden }
 }
 @media (prefers-reduced-motion:reduce) {
   .studio-dialog * { animation:none!important; transition:none!important }
+}
+
+#work-name-form { margin:14px 0; padding:14px; background:var(--panel2); border-radius:12px }
+#work-name-form label { display:block; font-weight:600; margin-bottom:8px }
+#work-name { flex:1 1 180px; min-width:0; color:var(--ink); background:var(--panel); border:1px solid var(--border); padding:10px; border-radius:10px }
+#library .dialog-body:has(#work-name-form:not([hidden])) :is(.library-filter,#work-list) { display:none }
+@media (max-width:540px) {
+  #work-name { flex-basis:100% }
+  #work-name-form button { flex:1 }
+}
+
+body:has(#library) :is(.wrap,header .open-work,header .working-only,#open-library,#btn-lang-toggle,#btn-shutdown-workbench) { display:none!important }
+#library { width:min(960px,calc(100% - 28px)); margin:24px auto; overflow:hidden;
+  border-radius:20px; border:1px solid var(--border); background:var(--panel); box-shadow:var(--shadow); font-size:14px }
+#library .dialog-body { overflow:visible }
+#library .dialog-notice:empty { display:none }
+#library[inert] { cursor:progress }
+@media (max-width:540px) {
+  #library { width:calc(100% - 18px); margin:12px auto }
+  #library .dialog-body,#library .dialog-heading,#library .dialog-notice { padding:14px }
 }

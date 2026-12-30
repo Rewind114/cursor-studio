@@ -2,6 +2,86 @@
 
 All notable changes to Cursor Studio are documented in this file.
 
+## [1.0.0rc20] — Release candidate
+
+- Preview looping animations in the gallery, pause them or use the system reduced-motion preference.
+- Download original themes and adjust individual states in editable copies. Portable drafts keep key poses and use standard interpolation when RIFE is unavailable.
+- Merge bundled and local editions. Package explicitly selected themes without original reference images or backup files.
+
+- Support 2–12 PNG drawings per state and a local RIFE breakdown mode with timing based on face, grip and whole-pose changes.
+- Preserve prior animation modes and transparent 4×2 import.
+
+## [1.0.0rc19] — Local candidate
+
+- Opt-in RIFE performance engine with six independently composited side locks, grip patches and anticipation / recovery beats. Existing animation modes retain their original render settings.
+
+## [1.0.0rc18] — Local candidate
+
+- Select RIFE grip tracking and hair dynamics for new pose tracks. Existing RC17 tracks retain their original timing.
+- Motion-weighted periodic timing, bidirectional contact patches, six damped hair guides and hand/prop exclusion masks.
+
+## [1.0.0rc17] — Local candidate
+
+- Import a transparent 4×2 key pose sheet per state or use registered PNG files.
+- Choose standard interpolation or a hash-verified local RIFE 4.22 Lite model. Dual matte inference preserves alpha. Hand and prop masks limit secondary hair movement. Model weights are separate.
+
+## [1.0.0rc16.post1] — RC16.1 local candidate
+
+- Preserve extended blink cycles in Windows ANI, Mousecape, the preview grid and offline gallery.
+- Choose any of 51 performances in the editor or the pose library. The current state’s three suggestions appear first.
+- Drive supported irises from the body timeline, respecting eye protection and manual overrides.
+- Invalidate previous animation caches. Rebuild animated exports for existing projects.
+
+## [1.0.0rc16] — Local release candidate
+
+### Fixed
+- **Multi-Scale Eye Detection & Occlusion-Aware Pairing (`EYE_PIPELINE_VERSION = "v6"`)**: Resolved scale-dependent `already_closed` misdetection on tilted/bangs-grazed open eyes via 256/384/512 px multi-scale consensus, scale-normalized candidate filtering, photometric hair-edge protection, and calibrated non-saturated confidence (`0.00–0.95`).
+- **Zero-Residual Eye Closing & Crisp Eyelashes**: Connected iris/pupil/sclera orbit capture plus dynamic eyelid visibility masking eliminates lower-iris color residuals at `openness = 0.00` and eliminates half-blink double-lash blur while preserving bangs, eyebrows, and cheek blush.
+- **Non-Mechanical Natural Blink Rhythm & Compact Windows `.ani` `seq ` Encoding**: Added time-based multi-second natural blink cycles (3.2–5.0 s intervals with deterministic per-state variation) and standard Windows RIFF ACON `seq ` (`flags = 3`, `AF_ICON | AF_SEQUENCE`) SHA-256 frame deduplication with full verifier and WinAPI `LoadCursorFromFileW` validation.
+- **Complete 17-State Pointer Theme Unification (`POINTER_VERSION = 5`)**: Unified all 12 sculpted themes across all 17 cursor states (`Text`, `Unavailable`, `Vertical`, `Horizontal`, `Diagonal1`, `Diagonal2`, `Move`, `Alternate`, `Link`, `Pin`, `Person`, `Busy`, `Precision`, `HandWriting`), achieving zero exact pixel duplicates across all 20×17×6 = 2,040 static combinations with small-size adaptive outline weighting for 32 px/48 px readability.
+
+### Added
+- **Hierarchical Whole-Body Performance Director & 51 Distinct State Recipes (`ANIMATION_ENGINE_VERSION = "v7"`)**: 8-beat phased action envelopes (`initial → anticipation → impulse → apex → hold → follow-through → settle → return`), gaze-leads-head causality, Fourier-space analytical periodic damped-spring hair/accessory secondary motion (root-locked, zero loop seam), rigid hand-prop coupling, subtle detected eyebrow/mouth coordination, and 17×3 = 51 kinetically distinct state choreographies with plain-language recommendations.
+- **External AI Motion Keyframe Workflow ("让动作更丰富" / "Make Motion Richer")**: Precision localized prompts, targeted mask packs, automatic scale/alignment/face-consistency validation with rework prompts, and regional flow-assisted interpolation.
+- **Character-to-Pointer Art Matcher**: Extracts character hair/outfit/accent/outline/iris traits to recommend Top 3 pointer themes and 5 contrast-checked palettes (advisory only), plus 5 layout modes and full 17-state preview in the Web Pointer Gallery.
+- **Tightened Eye Quality Auditor & 11-Case Negative Control Suite**: Rejects disabled eye animation, extra fake lash lines, forehead skin patches, eye drift, closed iris residual, abrupt half-blink snaps, erased bangs, detached props, body jumps, hotspot drift, and duplicate pointer themes.
+
+## [1.0.0rc15] — Local release candidate
+
+### Rebuilt Eye Animation Architecture (`core/eyes/`, `ANIMATION_ENGINE_VERSION = "v6"`)
+- **Semantic Layered Eye Engine (`EYE_PIPELINE_VERSION = "v5"`)**: Replaced legacy flat-oval blink covering with `EyeRig` analysis, topological hairline-seeded bangs/eyebrow/prop protection masks, 2D Laplace harmonic gradient-preserving local skin reconstruction, and continuous upper/lower eyelid sweep kinematics preserving original lash tone and eye texture.
+- **Unified Static-Before-Body Coordinate Pipeline**: Decoupled continuous non-linear `EyeTimeline` (asymmetric Bezier close/hold/open across 24/32/48/60 frames and arbitrary FPS) from body keyposes and unified rendering across normal mode, doll mode (`doll_motion.generate_frames()`), Web trial preview, GIF, Windows `.ani`, and macOS `.cape`. Eliminated RC14's floating dark arcs, peach oval patches, bangs erasure, and single-keypose optical-flow snap.
+- **14 Natural Eye Expressions & Confidence-Gated Safe Protection**: Added 14 expressions (`natural`, `slow`, `fast`, `double`, `wink_left`, `wink_right`, `happy_closed`, `squint`, `drowsy`, `focus`, `look_lr`, `slight_gaze`, `surprised`, `original`) with gaze orbit clamping and strict Tier-4 protection (preserves original artwork pixel-for-pixel on already-closed, winking, occluded, glasses, side-profile, or tiny-eye sprites).
+- **Optional AI Closed-Eye Keyframe Workflow ("Make Blinking Natural")**: Added 4 bilingual local-edit prompt templates (`closed`, `happy_closed`, `wink`, `half_closed`), single-state & batch mask + 4× zoom ZIP packs, strict silhouette/non-eye drift validation, local eye-only fusion, and multi-keyframe eyelid-sweep interpolation (`open + closed`, `open + half + closed`, sequential).
+- **Smart 17-State Pixel-Aware Expression Matching & Caching**: State recommendations combine 17-state cursor semantics with actual sprite pixel inspection; thread-safe `EyeRig` LRU cache cuts warm eye analysis from ~203 ms to <1 ms and lowers peak Python heap memory.
+
+### Modular 20-Style Pointer Art System (`core/pointers/`, `POINTER_VERSION = 4`)
+- **12 Sculpted Original Pointer Silhouettes (20 Total Styles)**: Retained all 8 legacy styles and added 12 genuinely distinct geometric pointer silhouettes (`star_wand`, `quill_pen`, `ice_crystal`, `cat_paw`, `ribbon_bow`, `petal_elf`, `knight_dagger`, `crescent_star`, `folding_fan`, `mecha_drone`, `ghost_flame`, `candy_cream`) unified across all 17 cursor states at 32–256 px with locked hotspots.
+- **Composable Pointer Layers**: Added 16 new vector motifs (23 total including `none`), 7 surface materials (`matte`, `glossy`, `crystal`, `metallic`, `neon_glow`, `watercolor`, `pixel`), and 11 hotspot-locked pointer micro-motions (with full disable and low-motion support).
+- **Web Workbench UX Upgrades**: Added categorized visual Pointer Gallery modal (8 categories, light/dark backdrop, 32–128 px preview, live character composite, collapsible modular customizer) and upgraded Step 4 Eye Studio (`0.25×` slow motion, face zoom, plain-language degradation banners, drag-to-reposition eye annotator, and AI closed-eye keyframe modal).
+- **Upgrade**: Prior RC14 animations automatically invalidate stale Gate 4 approvals without deleting files; rebuild and review animations before repackaging. Existing 8 legacy styles remain 100% compatible.
+
+## [1.0.0rc14] — Local release candidate
+
+- Preview and generate editable key poses from local motion recipes, refine motion regions and export transparent art.
+- Existing animation tracks remain unchanged until explicitly replaced.
+
+## [1.0.0rc13] — Local release candidate
+
+- Optional performance mode with automatic motion regions, articulated arms, secondary motion and gesture timing.
+- Review recommendations, adjust the loop duration or supply registered transparent key poses. Previous project animation settings are retained.
+
+## [1.0.0rc12] — Local release candidate
+
+- Offline anime cutouts with optional verified ISNet weights, improved portrait edges and adaptive contrast on dark desktops.
+- Compare full figure, portrait and source before creating a project. Existing projects keep their original artwork.
+
+## [1.0.0rc11] — Local release candidate
+
+- Added local reference checks, portrait framing, two-point corrections and a choice of the original or a transparent portrait.
+- Quick mode maps the selected eyes through each pose and carries them through project backup and restore. Existing works retain their framing.
+- Portrait boundaries are estimates. Review them before using the result, especially on complex scenes.
+
 ## [1.0.0rc10] — Local release candidate
 
 - MotionRig v5 estimates landmarks from each sprite. It offers 40 movements plus a still-body option, five motion modes, separate eye controls and 25 decorative effects. New motions include a shoulder shrug, a wrist wave and a page gesture. Extra artwork is needed to reveal hidden details.

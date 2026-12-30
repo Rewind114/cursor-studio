@@ -14,6 +14,9 @@ from typing import Dict, List, Tuple
 from PIL import Image, ImageDraw, ImageFilter
 
 from cursor_studio.core.palette import hex_to_rgba
+from cursor_studio.core.pointers.motifs import draw_motif as _draw_motif_v2
+from cursor_studio.core.pointers.themes import NEW_RC15_POINTER_STYLES, VALID_POINTER_STYLES
+from cursor_studio.core.pointers.renderer import render_modular_pointer
 
 MASTER_PTR = 256  # Pointer rendered tightly inside a 256x256 local coordinate box
 
@@ -99,61 +102,8 @@ def _rounded_poly(vertices: List[Tuple[float, float]], radii: List[float], round
 
 
 def _draw_motif(draw: ImageDraw.ImageDraw, motif: str, cx: float, cy: float, scale: float, color, angle_deg: float = -40.0):
-    """Draw theme emblem inside Arrow / Spinner / Pencil."""
-    if motif == "wheat":
-        stem = 46 * scale
-        p0 = _rot(cx - stem * 0.5, cy, cx, cy, angle_deg)
-        p1 = _rot(cx + stem * 0.45, cy, cx, cy, angle_deg)
-        _draw_capsule(draw, p0, p1, max(2, 3.8 * scale), color)
-        for i in range(3):
-            t = -0.22 + i * 0.28
-            gx = cx + stem * t
-            for side in (-1, 1):
-                gcx, gcy = gx + 2.5 * scale, cy + side * 8.5 * scale
-                rx, ry = 8.0 * scale, 4.2 * scale
-                la = math.radians(side * 34.0)
-                ca, sa = math.cos(la), math.sin(la)
-                poly = []
-                for k in range(10):
-                    a = 2 * math.pi * k / 10
-                    ux, uy = rx * math.cos(a), ry * math.sin(a)
-                    poly.append(_rot(gcx + ux * ca - uy * sa, gcy + ux * sa + uy * ca, cx, cy, angle_deg))
-                draw.polygon(poly, fill=color)
-        tip = []
-        for k in range(10):
-            a = 2 * math.pi * k / 10
-            tip.append(_rot(cx + stem * 0.52 + 8.5 * scale * math.cos(a), cy + 4.2 * scale * math.sin(a), cx, cy, angle_deg))
-        draw.polygon(tip, fill=color)
-    elif motif == "paw":
-        r_main = 12 * scale
-        draw.ellipse([cx - r_main, cy - r_main * 0.6 + 4 * scale, cx + r_main, cy + r_main * 1.0 + 4 * scale], fill=color)
-        for ox, oy in [(-14, -8), (-5, -16), (6, -16), (14, -8)]:
-            rt = 5.2 * scale
-            draw.ellipse([cx + ox * scale - rt, cy + oy * scale - rt, cx + ox * scale + rt, cy + oy * scale + rt], fill=color)
-    elif motif == "petal":
-        for k in range(5):
-            ang = k * 72.0 - 90.0
-            px, py = _rot(cx + 12 * scale, cy, cx, cy, ang)
-            r = 7.5 * scale
-            draw.ellipse([px - r, py - r, px + r, py + r], fill=color)
-        draw.ellipse([cx - 5 * scale, cy - 5 * scale, cx + 5 * scale, cy + 5 * scale], fill=(255, 255, 255, 240))
-    elif motif == "diamond":
-        r = 20 * scale
-        pts = [(cx, cy - r), (cx + r * 0.72, cy), (cx, cy + r), (cx - r * 0.72, cy)]
-        draw.polygon(pts, fill=color)
-    elif motif == "dot":
-        r = 12 * scale
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=color)
-    else:  # "star" default
-        r = 22 * scale
-        ir = r * 0.34
-        pts = [
-            (cx, cy - r), (cx + ir, cy - ir),
-            (cx + r, cy), (cx + ir, cy + ir),
-            (cx, cy + r), (cx - ir, cy + ir),
-            (cx - r, cy), (cx - ir, cy - ir),
-        ]
-        draw.polygon(pts, fill=color)
+    """Draw any of the 23 vector motifs via `core.pointers.motifs`."""
+    _draw_motif_v2(draw, motif, cx, cy, scale, color, angle_deg=angle_deg)
 
 
 # Normalized hotspots inside the [0..256, 0..256] local pointer box (will be scaled by P/256!)
@@ -178,15 +128,19 @@ POINTER_HOTSPOTS_256: Dict[str, Tuple[float, float]] = {
 }
 
 
-POINTER_VERSION = 3
+POINTER_VERSION = 5
 
 
-def pointer_revision(key, style, layout=None):
+def pointer_revision(key, style, layout=None, pointer_config=None):
+    rev = {}
     if layout:
-        return {"pointer_version": POINTER_VERSION, "layout": layout}
-    if key == "Text" and style == "chibi_bold":
+        rev["layout"] = layout
+    if pointer_config:
+        rev["pointer_config"] = pointer_config
+    if not rev and key == "Text" and style == "chibi_bold":
         return {}
-    return {"pointer_version": POINTER_VERSION}
+    rev["pointer_version"] = POINTER_VERSION
+    return rev
 
 
 def pointer_moves(state):
@@ -194,16 +148,38 @@ def pointer_moves(state):
 
 
 def render_pointer_icon(state_key, palette, style_name="chibi_bold", motif="star",
-                        spinner_angle_deg=15.0, out_size=256):
+                        spinner_angle_deg=15.0, out_size=256,
+                        pointer_config=None, enable_motion=False):
     # Only paint inputs belong in this bounded cache. Never cache a user's artwork.
-    colors = tuple((k, str(palette[k])) for k in ("outline","fill","accent","accent_dark","highlight") if k in palette)
-    image, hs = _cached_icon(state_key, colors, style_name, motif, spinner_angle_deg % 360, out_size)
+    colors = tuple((k, str(palette[k])) for k in ("outline", "fill", "accent", "accent_dark", "highlight") if k in palette)
+    cfg_key = tuple(sorted((str(k), str(v)) for k, v in (pointer_config or {}).items() if v is not None))
+    image, hs = _cached_icon(state_key, colors, style_name, motif, spinner_angle_deg % 360, out_size, cfg_key, bool(enable_motion))
     return image.copy(), hs
 
 
-@lru_cache(maxsize=144)
-def _cached_icon(key, colors, style, motif, angle, size):
+@lru_cache(maxsize=256)
+def _cached_icon(key, colors, style, motif, angle, size, cfg_key=(), enable_motion=False):
+    cfg = dict(cfg_key) if cfg_key else None
+    shape = (cfg or {}).get("shape") or style
+    custom_mod = bool(cfg and any(k in cfg for k in ("shape", "material", "pointer_motion")))
+    if style in NEW_RC15_POINTER_STYLES or shape in NEW_RC15_POINTER_STYLES or custom_mod or enable_motion:
+        return render_modular_pointer(
+            key,
+            dict(colors),
+            style_name=style,
+            motif=motif,
+            spinner_angle_deg=angle,
+            out_size=size,
+            pointer_config=cfg,
+            enable_motion=enable_motion,
+        )
     return _render_icon(key, dict(colors), style, motif, angle, size)
+
+
+def _render_legacy_master_512(state_key, palette, style_name="chibi_bold", motif="star", spinner_angle_deg=15.0):
+    """Render one of the 8 legacy arrow silhouettes on a 512x512 master canvas for modular shading."""
+    im, _ = _render_icon(state_key, palette, style_name=style_name, motif=motif, spinner_angle_deg=spinner_angle_deg, out_size=512)
+    return im
 
 
 def _render_icon(

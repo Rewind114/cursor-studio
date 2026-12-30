@@ -31,7 +31,7 @@ These packages are **not** installed in core installs and **not** bundled in the
 
 ## 3. Windows Portable Edition Runtime Components
 
-The local Windows candidate (`Cursor-Studio-v1.0.0rc10-Windows-x64.zip`) uses the following runtime components. Versions describe this build environment and can differ in a rebuild.
+The local Windows candidate (`Cursor-Studio-v1.0.0rc15-Windows-x64.zip`) uses the following runtime components. Versions describe this build environment and can differ in a rebuild.
 
 | Component | Version (Bundled in Portable Edition) | License | Upstream Project | Role |
 |---|---|---|---|---|
@@ -52,3 +52,7 @@ The local Windows candidate (`Cursor-Studio-v1.0.0rc10-Windows-x64.zip`) uses th
 ## 5. External Tools Referenced in Documentation (Not Bundled)
 
 - **Mousecape** (macOS `.cape` cursor loader): Third-party open-source project by Alex Zielenski (https://github.com/alexzielenski/Mousecape). Cursor Studio generates compatible `.cape` files and does **not** bundle Mousecape.
+
+### Optional offline anime segmentation
+
+The public RC20 portable build ships without model weights. The optional enhanced Windows build includes unmodified [skytnt/anime-seg isnetis.onnx](https://huggingface.co/skytnt/anime-seg/tree/493cb60893f47441b26ec4fb9a306bce9e342982) by SkyTNT under Apache-2.0 (models/Apache-2.0.txt), SHA-256 f15622d853e8260172812b657053460e20806f04b9e05147d49af7bed31a6e99. Microsoft ONNX Runtime is MIT licensed. See models/onnxruntime-LICENSE and models/onnxruntime-ThirdPartyNotices.txt in that build. No weights are included in the source distribution or Python wheel.

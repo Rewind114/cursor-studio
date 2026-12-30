@@ -46,7 +46,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # 1. Cross-Version Animation Engine, Non-Render Edits & Static Reuse
 # =====================================================================
 def test_animation_engine_version_non_render_edits_and_last_applied(tmp_path: Path, finish_static_quick):
-    assert ANIMATION_ENGINE_VERSION == "v5"
+    assert ANIMATION_ENGINE_VERSION >= "v6"
     svc = StudioService(projects_root=tmp_path)
     mascot = generate_demo_mascot_image(tmp_path / "m.png", size=128)
     svc.run_quick_single_image(mascot, "rc6_nonrender", presets=["C"], platforms=["windows"], animated=False, include_pointer_only=False)

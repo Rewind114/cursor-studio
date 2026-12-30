@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 LANDMARKS = ("left_eye", "right_eye", "face", "neck", "left_shoulder",
              "right_shoulder", "center", "left_hand", "right_hand", "base")
-MASKS = ("protect", "move", "hair", "prop", "fixed")
+MASKS = ("protect", "move", "hair", "prop", "fixed", "left_hand", "right_hand", "body")
 
 
 def _number(value, minimum=0., maximum=1.):

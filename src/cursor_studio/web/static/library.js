@@ -115,8 +115,23 @@
   }
 
   byId("open-library").onclick = async function () {
-    if (!available() || byId("library")) return;
-    const box = dialog("library", this.textContent);
+    if (byId("library")) return;
+    if (!available()) return;
+    const returnY = window.scrollY;
+    const box = document.createElement("main");
+    box.id = "library";
+    box.setAttribute("aria-labelledby","library-title");
+    box.innerHTML = `
+      <div class="row dialog-heading">
+        <h2 id="library-title"></h2>
+        <button type="button" id="library-back" class="btn btn-sm">${L("返回","Back")}</button>
+      </div>
+      <div class="dialog-body"></div>
+      <div class="dialog-notice" role="status"></div>`;
+    box.querySelector("h2").textContent = this.textContent;
+    document.body.append(box);
+    this.setAttribute("aria-expanded","true");
+    window.scrollTo(0,0);
     const body = box.querySelector(".dialog-body");
     body.innerHTML = `
       <div class="row library-filter">
@@ -130,11 +145,69 @@
         <input type="file" hidden id="backup-file" accept=".zip,application/zip">
         <button class="btn" id="restore-work">${L("导入备份","Import backup")}</button>
       </div>
+      <form id="work-name-form" hidden>
+        <label for="work-name"></label>
+        <div class="row">
+          <input type="text" id="work-name" aria-required="true" autocomplete="off">
+          <button type="submit" class="btn btn-primary"></button>
+          <button type="button" class="btn">${L("取消","Cancel")}</button>
+        </div>
+      </form>
       <div id="work-list"></div>`;
     const list = byId("work-list"), search = byId("work-search");
     const sort = byId("work-sort"), filter = byId("only-stars");
     const saved = read("favorites", []);
     const favorites = new Set(Array.isArray(saved) ? saved : []);
+
+    const form = byId("work-name-form"), field = byId("work-name");
+    const filters = body.querySelector(".library-filter");
+    function closeForm() {
+      form.hidden = true;
+      list.inert = filters.inert = false;
+      form.onsubmit = null;
+      notice(box, "");
+      search.focus({preventScroll:true});
+    }
+    form.querySelector("button[type=button]").onclick = closeForm;
+    const leave = (opened = false) => {
+      window.removeEventListener("keydown", onEscape);
+      box.remove();
+      this.setAttribute("aria-expanded","false");
+      this.focus({preventScroll:true});
+      window.scrollTo(0, opened ? 0 : returnY);
+    };
+    function back() {
+      if (box.inert) return;
+      if (form.hidden) leave();
+      else closeForm();
+    }
+    function onEscape(event) {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      back();
+    }
+    window.addEventListener("keydown", onEscape);
+    byId("library-back").onclick = back;
+    function editName(label, initial, action, submit) {
+      form.querySelector("label").textContent = label;
+      form.querySelector("button").textContent = action;
+      field.value = initial;
+      field.oninput = () => notice(box, "");
+      form.hidden = false;
+      filters.inert = list.inert = true;
+      notice(box, "");
+      field.focus();
+      field.select();
+      form.onsubmit = event => {
+        event.preventDefault();
+        if (!field.value.trim()) {
+          notice(box, L("请输入名称","Enter a name"), true);
+          field.focus();
+          return;
+        }
+        submit(field.value.trim());
+      };
+    }
 
     async function run(task, failure) {
       if (box.inert) return;
@@ -142,6 +215,7 @@
       notice(box, L("处理中…","Working…"));
       try {
         const message = await task();
+        if (!form.hidden) closeForm();
         notice(box, message || "");
       } catch {
         notice(box, failure, true);
@@ -155,43 +229,46 @@
         notice(box, L("请选择不超过 32 MB 的作品备份。","Choose a project backup up to 32 MB."), true);
         return;
       }
-      const name = prompt(L("新作品的文件夹名称（请使用新名称）","Choose a new folder name for this project"),
-        project ? project.project_name + "_copy" : file.name.replace(/\.zip$/i, ""))?.trim();
-      if (!name) return;
-      const key = name.replace(/[^a-zA-Z0-9_\-\u4e00-\u9fff]+/g, "_").replace(/^_+|_+$/g, "");
-      if (!key || key.length > 64 || /[\\/:*?"<>|]/.test(name) ||
-          META.projects.some(p => p.project_name.toLowerCase() === key.toLowerCase())) {
-        notice(box, L("请换一个未使用的名称，最多 64 字，不能包含路径。","Use a unique name up to 64 characters without a path."), true);
-        return;
-      }
-      run(async () => {
-        const result = project
-          ? await api(projectUrl(project.project_name) + "/duplicate","POST",{name})
-          : await api("/api/restore-work","POST",{name, data:(await fileToB64(file)).split(",")[1]});
-        await loadMeta();
-        search.value = result.project_name;
-        filter.checked = false;
-        render();
-        return L("素材和设置已存入新作品，打开后请重新确认方案。","Artwork and settings copied. Open the new project to review the design.");
-      }, L("无法创建副本，请检查名称和备份内容。","Could not create a copy. Check the name and backup contents."));
+      editName(L("新作品的文件夹名","New project folder name"),
+        project ? project.project_name + "_copy" : file.name.replace(/\.zip$/i, ""),
+        project ? L("创建副本","Duplicate") : L("导入","Import"), name => {
+        const key = name.replace(/[^a-zA-Z0-9_\-\u4e00-\u9fff]+/g, "_").replace(/^_+|_+$/g, "");
+        if (!key || key.length > 64 || /[\\/:*?"<>|]/.test(name) ||
+            META.projects.some(p => p.project_name.toLowerCase() === key.toLowerCase())) {
+          notice(box, L("请换一个未使用的名称，最多 64 字，不能包含路径。","Use a unique name up to 64 characters without a path."), true);
+          return;
+        }
+        run(async () => {
+          const result = project
+            ? await api(projectUrl(project.project_name) + "/duplicate","POST",{name})
+            : await api("/api/restore-work","POST",{name, data:(await fileToB64(file)).split(",")[1]});
+          await loadMeta();
+          search.value = result.project_name;
+          filter.checked = false;
+          render();
+          return L("素材和设置已存入新作品，打开后请重新确认方案。","Artwork and settings copied. Open the new project to review the design.");
+        }, L("无法创建副本，请检查名称和备份内容。","Could not create a copy. Check the name and backup contents."));
+      });
     }
 
     function rename(project) {
       const name = project.project_name;
-      const title = prompt(L("修改作品名称，文件夹名称保持不变","Change the title. The folder name stays the same."), project.display_title)?.trim();
-      if (!title || title === project.display_title) return;
-      if (title.length > 128) return notice(box,L("作品名称最多 128 字。","Use up to 128 characters."),true);
-      run(async () => {
-        await api(projectUrl(name) + "/plan","POST",{display_title:title});
-        if (CURRENT === name) {
-          STATUS.manifest.display_title = title;
-          byId("cur-proj-name").textContent = title;
-        }
-        await loadMeta();
-        search.value = "";
-        render();
-        return L("作品已重命名。","Project renamed.");
-      },L("重命名失败，请检查作品是否仍在原目录。","Unable to rename. Check the project folder."));
+      editName(L("作品名称（文件夹名保持不变）","Title (keeps the folder name)"),
+        project.display_title, L("保存","Save"), title => {
+        if (title === project.display_title) return closeForm();
+        if (title.length > 128) return notice(box,L("作品名称最多 128 字。","Use up to 128 characters."),true);
+        run(async () => {
+          await api(projectUrl(name) + "/plan","POST",{display_title:title});
+          if (CURRENT === name) {
+            STATUS.manifest.display_title = title;
+            byId("cur-proj-name").textContent = title;
+          }
+          await loadMeta();
+          search.value = "";
+          render();
+          return L("作品已重命名。","Project renamed.");
+        },L("重命名失败，请检查作品是否仍在原目录。","Unable to rename. Check the project folder."));
+      });
     }
 
     function row(project) {
@@ -210,7 +287,7 @@
       info.textContent = progress(project) + (isNaN(date) ? "" : " · " + date.toLocaleString(root.lang, {dateStyle:"medium",timeStyle:"short"}));
       item.querySelector("button").onclick = () => run(async () => {
         const opened = await openWork({value:name});
-        if (opened) box.close();
+        if (opened) leave(true);
         return opened === false ? L("打开失败，请刷新后重试。","Unable to open. Refresh and try again.") : "";
       }, L("打开失败。","Unable to open project."));
       const star = makeButton(favorites.has(name) ? "★" : "☆", () => {
@@ -228,7 +305,7 @@
         makeButton(L("重命名","Rename"), () => rename(project)),
         makeButton(L("复制","Duplicate"), () => copyOrRestore(project)),
         makeButton(L("打开目录","Open folder"), () => {
-          if (confirm(L("在本机打开作品目录？","Open this local project folder?"))) run(async () => {
+          run(async () => {
             await api(url + "/reveal","POST",{confirm:true});
             return L("已请求打开作品目录。","Requested to open the folder.");
           }, L("无法打开目录，请在本机文件管理器中查找作品。","Could not open the folder. Use your file manager."));
@@ -260,11 +337,10 @@
       if (this.files[0]) copyOrRestore(null, this.files[0]);
       this.value = "";
     };
-    box.showModal();
     await run(async () => {
       await loadMeta();
       render();
-      return L("选择缩略图继续编辑。备份包含原图，仅供自己保存。","Select a thumbnail to continue. Backups include the original image. Keep them private.");
+      return L("备份包含原图，请妥善保存。","Backups include original images. Keep them private.");
     }, L("作品列表加载失败，请关闭后重试。","Could not load projects. Close and retry."));
     search.focus();
   };

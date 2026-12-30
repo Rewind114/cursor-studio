@@ -7,7 +7,7 @@
 3. 需要还原时运行同一主题包的 `Restore.bat` 并确认。若读回校验或回滚失败，请保留备份，停止重复安装，参阅下方手动恢复说明。当前只完成了隔离模拟，实体机安装和恢复尚待验证。
 4. 如果要使用 Windows 默认样式，在「鼠标属性 → 指针 → 方案」选择「Windows 默认」并应用。恢复安装前自定义方案仍需原有备份。
 
-使用本地示例包时，先解压 `Cursor-Studio-v1.0.0rc10-Demo-Themes.zip`，再完整解压 `Windows_Theme_Packs/` 中选中的主题 ZIP。请保留所有子文件夹。
+使用本地示例包时，先解压 `Cursor-Studio-v1.0.0rc20-Demo-Themes.zip`，再完整解压 `Windows_Theme_Packs/` 中选中的主题 ZIP。请保留所有子文件夹。
 
 > **Verification Note:** All `.ani` binary structures, Win32 in-memory cursor loads (`LoadCursorFromFileW` + `GetIconInfo`), PowerShell syntax/AST checks, and mock-registry transactional rollback paths have been verified locally. Full real-machine Windows install/restore sign-off is tracked separately pending explicit system authorization.
 

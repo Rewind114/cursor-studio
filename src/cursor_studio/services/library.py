@@ -24,7 +24,7 @@ def _images():
     names = {"reference.png", "pilot/style_anchor.png"}
     for state in load_default_states():
         names.add(f"stickers_static/{state['id']:02d}_{state['key']}.png")
-        names.update(f"raw/{kind}_{state['key']}.png" for kind in ("blink", "bframe"))
+        names.update(f"raw/{kind}_{state['key']}.png" for kind in ("blink", "bframe", "poses"))
     return names
 
 
@@ -58,19 +58,21 @@ def thumbnail(svc, name):
     return out.getvalue()
 
 
-def backup(svc, name):
+def backup(svc, name, *, include_poses=True):
     with svc._project_lock(name):
         folder = _directory(svc, name)
         m = ProjectManifest.load(folder)
         data = {k: getattr(m,k) for k in ("display_title","pointer_style","motif","character_notes",
                                          "fps","n_frames","transparent_stickers","eye_overrides","palette")}
-        data.update(format=1, quick=bool(m.quick_options), states={
+        data.update(format=1, quick=bool(m.quick_options), portrait_eyes=m.portrait_eyes, states={
             s["key"]: {"motion": motion_settings(s), "layout": s.get("layout", {}),
                        "pose": s.get("pose_prompt","")} for s in m.states})
         out = BytesIO()
         with zipfile.ZipFile(out,"w",compression=zipfile.ZIP_DEFLATED) as z:
             z.writestr("work.json",json.dumps(data, ensure_ascii=False, allow_nan=False))
             for rel in sorted(_images()):
+                if not include_poses and rel.startswith("raw/poses_"):
+                    continue
                 path = folder / (m.source_image if rel == "reference.png" else rel)
                 if not path.resolve().is_relative_to(folder.resolve()):
                     raise ValueError("Invalid image path")
@@ -110,11 +112,14 @@ def _restore_options(m, data):
         elif k in m.palette and re.fullmatch("#[a-fA-F0-9]{6}", str(value)):
             m.palette[k] = value
     if data.get("quick") is True:
+        if data.get("portrait_eyes"):
+            from cursor_studio.core.portrait import validate_pair
+            m.portrait_eyes = validate_pair(data["portrait_eyes"], (512,512))
         m.quick_options = {"mode":"animated", "presets":["C"], "platforms":["windows","macos"],
                            "include_pointer_only":True}
 
 
-def restore(svc, name, payload):
+def restore(svc, name, payload, *, prepare=None):
     """Recreate editable art in a new project. Trust only our own canonical file list."""
     key = slugify_name(name)
     if (not name.strip() or re.search(r"[/\\:\x00-\x1f]", name)
@@ -147,6 +152,9 @@ def restore(svc, name, payload):
                     with Image.open(target) as im:
                         if im.format!="PNG" or im.width*im.height>24_000_000:
                             raise ValueError("Invalid backup image")
+                        if rel.startswith("raw/poses_") and (
+                                im.height != 512 or im.width % 512 or not 2 <= im.width//512 <= 12):
+                            raise ValueError("Invalid pose strip")
                         im.load()
                 staging = type(svc)(work/"new")
                 staging.init_project(key, work/"reference.png", str(data["display_title"])[:128],
@@ -159,8 +167,14 @@ def restore(svc, name, payload):
                 m = ProjectManifest.load(project)
                 m.ascii_name = svc._allocate_unique_ascii_name(key, skip_slug=key)
                 _restore_options(m, data)
+                if m.portrait_eyes:
+                    with Image.open(project / m.source_image) as source:
+                        if source.size != (512,512):
+                            raise ValueError("Invalid portrait size")
                 if "pilot/style_anchor.png" in names:
                     m.style_anchor = "pilot/style_anchor.png"
+                if prepare is not None:
+                    prepare(project, m)
                 m.save(project)
                 staging._write_design_plan_md(project,m)
                 if dest.exists():

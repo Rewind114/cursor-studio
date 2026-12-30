@@ -73,11 +73,7 @@ async function auditMaterials() {
       copy.textContent = L("生成返修提示词","Prepare repair prompt");
       const st = STATUS.manifest.states.find(s => s.id === issue.id);
       copy.onclick = () => {
-        const field = byId("rework-user-feedback");
-        const fix = L(issue.fix_zh, issue.fix_en);
-        if (REWORK_CARD_STATE !== st.key) field.value = "";
-        if (!field.value.includes(fix)) field.value = [field.value.trim(),fix].filter(Boolean).join("\n");
-        openReworkDrawer(st.key);
+        openReworkDrawer(st.key, L(issue.fix_zh, issue.fix_en));
       };
       row.append(label,copy); host.append(row);
     }

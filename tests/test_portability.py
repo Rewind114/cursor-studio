@@ -46,7 +46,7 @@ def test_zero_hardcoded_personal_paths():
         if not p.is_file():
             continue
         rel = p.relative_to(root)
-        # Skip runtime projects/, venvs, local qa_* artifacts, git, egg-info, and this test file itself
+        # Skip runtime projects/, venvs, local qa_* / gitignored internal handover docs, git, egg-info, and this test file
         if any(
             part in (".git", ".venv", "venv", "projects", "__pycache__", ".pytest_cache")
             or part.endswith(".egg-info")
@@ -54,7 +54,7 @@ def test_zero_hardcoded_personal_paths():
             for part in rel.parts
         ):
             continue
-        if rel.as_posix() == "tests/test_portability.py":
+        if rel.as_posix() in ("tests/test_portability.py", "GITHUB_RELEASE_READINESS.md") or rel.name.startswith("ANTIGRAVITY_"):
             continue
         if p.suffix.lower() not in CHECKED_EXTS:
             continue

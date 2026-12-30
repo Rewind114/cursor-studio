@@ -15,7 +15,7 @@ Security hardening (RC6 Sec. 4.1):
 from __future__ import annotations
 
 import base64
-from cursor_studio.services import library
+from cursor_studio.services import library, showcase
 import binascii
 import ipaddress
 import json
@@ -108,7 +108,7 @@ def _save_b64_temp(b64_data: str, filename: str = "upload.png") -> Path:
 
 # The portable launcher must not reopen an older UI, even when the package
 # version is the same (for example, a new build of a release candidate).
-WORKBENCH_REVISION = "2026-12-rc10-1"
+WORKBENCH_REVISION = "2026-12-rc20-5"
 
 
 class _WorkbenchServer(ThreadingHTTPServer):
@@ -318,6 +318,8 @@ def create_server(
                     return
                 if path == "/api/style-preview":
                     from cursor_studio.core.pointer_engine import render_pointer_icon
+                    from cursor_studio.core.layout_engine import compose_cursor_frame
+                    from cursor_studio.core.pointers import VALID_MATERIALS, VALID_POINTER_MOTIONS
                     from cursor_studio.prompts.engine import VALID_MOTIFS, VALID_STYLES
 
                     st_name = (qs.get("style") or ["chibi_bold"])[0]
@@ -327,7 +329,7 @@ def create_server(
                     if mt_name not in VALID_MOTIFS:
                         mt_name = "star"
                     st_key = (qs.get("state") or ["Normal"])[0]
-                    sz = max(48, min(256, int((qs.get("size") or ["128"])[0])))
+                    sz = max(32, min(256, int((qs.get("size") or ["128"])[0])))
                     hex_re = re.compile(r"^#[0-9a-fA-F]{6}$")
                     pal = {
                         "outline": (qs.get("outline") or ["#1D2038"])[0],
@@ -339,13 +341,64 @@ def create_server(
                     for pk, fallback in (("outline", "#1D2038"), ("fill", "#FAF2D6"), ("accent", "#E0B24C"), ("accent_dark", "#C48E2E")):
                         if not hex_re.match(pal[pk]):
                             pal[pk] = fallback
-                    im, _ = render_pointer_icon(st_key, pal, style_name=st_name, motif=mt_name, out_size=sz)
+                    pcfg: Dict[str, Any] = {}
+                    raw_mat = (qs.get("material") or [""])[0]
+                    if raw_mat in VALID_MATERIALS:
+                        pcfg["material"] = raw_mat
+                    raw_pm = (qs.get("pointer_motion") or [""])[0]
+                    if raw_pm in VALID_POINTER_MOTIONS:
+                        pcfg["pointer_motion"] = raw_pm
+                    raw_sh = (qs.get("shape") or [""])[0]
+                    if raw_sh:
+                        pcfg["shape"] = raw_sh
+
+                    proj_q = (qs.get("project") or [""])[0]
+                    preset_q = (qs.get("preset") or ["C"])[0].upper()
+                    if proj_q:
+                        # Live character + pointer composite preview!
+                        from PIL import Image as _Image
+                        pdir_q = svc.project_dir(proj_q)
+                        m_q = ProjectManifest.load(pdir_q)
+                        st_obj = next((s for s in m_q.states if s["key"] == st_key), m_q.states[0])
+                        sp_q = pdir_q / "stickers_static" / f"{st_obj['id']:02d}_{st_obj['key']}.png"
+                        if not sp_q.is_file() and m_q.source_image:
+                            sp_q = pdir_q / m_q.source_image
+                        ptr_im, ptr_hs = render_pointer_icon(
+                            st_key, pal, style_name=st_name, motif=mt_name, out_size=256,
+                            pointer_config=pcfg or None,
+                        )
+                        if sp_q.is_file():
+                            with _Image.open(sp_q) as sp_raw:
+                                comp, _ = compose_cursor_frame(ptr_im, ptr_hs, sp_raw.convert("RGBA"), preset_letter=preset_q, canvas_size=256)
+                            im = comp.resize((sz, sz), _Image.Resampling.LANCZOS) if sz != 256 else comp
+                        else:
+                            im = ptr_im.resize((sz, sz), _Image.Resampling.LANCZOS) if sz != 256 else ptr_im
+                    else:
+                        im, _ = render_pointer_icon(
+                            st_key, pal, style_name=st_name, motif=mt_name, out_size=sz,
+                            pointer_config=pcfg or None,
+                        )
                     import io as _io
                     buf = _io.BytesIO()
                     im.save(buf, "PNG")
                     self._send_bytes(buf.getvalue(), "image/png")
                     return
+                if path == "/api/showcase":
+                    self._send_json({"items": showcase.catalog(svc), "states": [
+                        {k: s[k] for k in ("key", "cn", "id")} for s in showcase.STATES.values()]})
+                    return
+                edition = re.fullmatch(r"/api/showcase/([a-z0-9_]+)/([a-zA-Z0-9]+)", path)
+                if edition:
+                    data, filename = showcase.asset(svc, *edition.groups())
+                    if filename:
+                        mime = "application/zip" if filename.endswith(".zip") else "application/octet-stream"
+                    else:
+                        mime = "image/gif" if edition[2].startswith("play") else "image/png"
+                    self._send_bytes(data, mime, download_filename=filename)
+                    return
                 if path == "/api/meta":
+                    from cursor_studio.core.performance_director import get_performance_catalog_meta
+                    from cursor_studio.core.pointers import LAYOUT_MODES
                     self._send_json({
                         "version": __version__,
                         "session_token": token,
@@ -355,6 +408,8 @@ def create_server(
                         "projects": svc.list_projects(),
                         "providers": svc.list_providers(),
                         "styles": svc.get_styles_catalog(),
+                        "performance_recipes": get_performance_catalog_meta(),
+                        "layout_modes": LAYOUT_MODES,
                         "system": svc.system_status(),
                     })
                     return
@@ -425,6 +480,39 @@ def create_server(
                         return
                     if len(parts) == 4 and parts[3] == "eyes":
                         self._send_json(svc.get_all_states_eye_summary(parts[2]))
+                        return
+                    if len(parts) == 4 and parts[3] == "eye-keyframes":
+                        st_q = (qs.get("state") or ["Normal"])[0]
+                        tpl_q = (qs.get("template") or ["closed"])[0]
+                        self._send_json(svc.get_eye_keyframe_card(parts[2], st_q, template=tpl_q))
+                        return
+                    if len(parts) == 5 and parts[3] == "eye-keyframes" and parts[4] == "pack.zip":
+                        raw_states = (qs.get("states") or [""])[0]
+                        st_list = [s.strip() for s in raw_states.split(",") if s.strip()] or None
+                        tpl_q = (qs.get("template") or ["closed"])[0]
+                        lang_q = (qs.get("lang") or ["zh"])[0]
+                        fn, zbytes = svc.export_eye_keyframe_pack(parts[2], st_list, template=tpl_q, language=lang_q)
+                        self._send_bytes(zbytes, "application/zip", download_filename=fn)
+                        return
+                    if len(parts) == 4 and parts[3] == "pointer-recommend":
+                        self._send_json(svc.get_pointer_recommendations(parts[2]))
+                        return
+                    if len(parts) == 4 and parts[3] == "performance-recommend":
+                        st_q = (qs.get("state") or [""])[0] or None
+                        self._send_json(svc.get_performance_recommendations(parts[2], state_key=st_q))
+                        return
+                    if len(parts) == 4 and parts[3] == "motion-keyframes":
+                        st_q = (qs.get("state") or ["Normal"])[0]
+                        kt_q = (qs.get("type") or ["pose_peak"])[0]
+                        lang_q = (qs.get("lang") or ["zh"])[0]
+                        self._send_json(svc.get_motion_keyframe_card(parts[2], st_q, kf_type=kt_q, language=lang_q))
+                        return
+                    if len(parts) == 5 and parts[3] == "motion-keyframes" and parts[4] == "pack.zip":
+                        st_q = (qs.get("state") or ["Normal"])[0]
+                        kt_q = (qs.get("type") or ["pose_peak"])[0]
+                        lang_q = (qs.get("lang") or ["zh"])[0]
+                        fn, zbytes = svc.export_motion_keyframe_pack(parts[2], st_q, kf_type=kt_q, language=lang_q)
+                        self._send_bytes(zbytes, "application/zip", download_filename=fn)
                         return
                     if len(parts) == 5 and parts[3] == "download":
                         pdir = svc.project_dir(parts[2])
@@ -509,6 +597,45 @@ def create_server(
                 body = self._read_json()
                 body_read = True
 
+                edition = re.fullmatch(r"/api/showcase/([a-z0-9_]+)/(preview|create)", path)
+                if edition:
+                    image = None
+                    if body.get("image_b64"):
+                        image = _save_b64_temp(body["image_b64"], body.get("filename", "image.png"))
+                        tmp_files.append(image)
+                    self._send_json(showcase.customize(svc, edition[1], body, image, save=edition[2] == "create"))
+                    return
+
+                if path == "/api/reference-check":
+                    from io import BytesIO
+                    from PIL import Image
+                    from cursor_studio.core.portrait import inspect_reference
+                    from cursor_studio.prompts import validate_image_file
+
+                    tmp = _save_b64_temp(body["image_b64"], body.get("filename", "reference.png"))
+                    tmp_files.append(tmp)
+                    validate_image_file(tmp)
+                    with Image.open(tmp) as original:
+                        result, cut = inspect_reference(original, body.get("marks"))
+                        from PIL import ImageOps
+                        from cursor_studio.core.figure import prepare, enhance
+                        source = ImageOps.exif_transpose(original).convert("RGBA")
+                        source.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
+                        full = prepare(source, result["eyes"])
+
+                    def encode(frame):
+                        buf = BytesIO()
+                        frame.save(buf, "PNG", compress_level=2)
+                        return base64.b64encode(buf.getvalue()).decode("ascii")
+
+                    if cut is not None:
+                        result["image"] = encode(enhance(cut))
+                    if full:
+                        frame, mapped = full
+                        result["figure"] = {"image": encode(frame), "mapped": mapped}
+                    self._send_json(result)
+                    return
+
                 if path == "/api/restore-work":
                     self._send_json(library.restore(svc, str(body.get("name","")),
                                                    base64.b64decode(body["data"], validate=True)))
@@ -561,6 +688,7 @@ def create_server(
                             try:
                                 return svc.run_quick_single_image(
                                     image_path=_tmp,
+                                    portrait_eyes=body.get("portrait_eyes"),
                                     project_name=proj,
                                     display_title=body.get("display_title"),
                                     pointer_style=str(body.get("pointer_style") or "chibi_bold"),
@@ -686,6 +814,7 @@ def create_server(
                     tmp_files.append(tmp)
                     res = svc.run_quick_single_image(
                         image_path=tmp,
+                        portrait_eyes=body.get("portrait_eyes"),
                         project_name=str(body.get("project_name") or "quick_cursor"),
                         display_title=body.get("display_title"),
                         pointer_style=str(body.get("pointer_style") or "chibi_bold"),
@@ -719,6 +848,40 @@ def create_server(
                         raw_payload = body["analysis"] if "analysis" in body else body.get("raw", "")
                         self._send_json(svc.import_character_analysis(parts[2], raw_payload))
                         return
+                    if len(parts) == 5 and parts[3] == "eye-keyframes" and parts[4] == "import":
+                        tmp = _save_b64_temp(body.get("image_b64", ""), body.get("filename", "eye_kf.png"))
+                        tmp_files.append(tmp)
+                        self._send_json(svc.import_eye_keyframe(
+                            parts[2],
+                            str(body.get("state") or "Normal"),
+                            tmp,
+                            kind=str(body.get("kind") or "closed"),
+                        ))
+                        return
+                    if len(parts) == 5 and parts[3] == "eye-keyframes" and parts[4] == "delete":
+                        self._send_json(svc.delete_eye_keyframe(
+                            parts[2],
+                            str(body.get("state") or "Normal"),
+                            kind=str(body.get("kind") or "closed"),
+                        ))
+                        return
+                    if len(parts) == 5 and parts[3] == "motion-keyframes" and parts[4] == "import":
+                        tmp = _save_b64_temp(body.get("image_b64", ""), body.get("filename", "motion_kf.png"))
+                        tmp_files.append(tmp)
+                        self._send_json(svc.import_motion_keyframe(
+                            parts[2],
+                            str(body.get("state") or "Normal"),
+                            tmp,
+                            kf_type=str(body.get("kf_type") or "pose_peak"),
+                        ))
+                        return
+                    if len(parts) == 5 and parts[3] == "motion-keyframes" and parts[4] == "delete":
+                        self._send_json(svc.delete_motion_keyframe(
+                            parts[2],
+                            str(body.get("state") or "Normal"),
+                            kf_type=str(body.get("kf_type") or "pose_peak"),
+                        ))
+                        return
                     if len(parts) == 4:
                         name, action = parts[2], parts[3]
                         if action == "reveal" and body.get("confirm") is True:
@@ -732,16 +895,35 @@ def create_server(
                             png = svc.render_hotspot_preview_png(name,body["state"],layout=body["layout"])
                             self._send_json({"image":base64.b64encode(png).decode("ascii")})
                             return
+                        if action == "doll-keys":
+                            self._send_json(svc.preview_doll(name, body["state"], body.get("settings", {})))
+                            return
+                        if action == "motion-parts":
+                            data = svc.rig_info(name, body["state"], export=body.get("settings") or {})
+                            self._send_json({"zip": base64.b64encode(data).decode("ascii")})
+                            return
+                        if action == "import-poses":
+                            images = body.get("images")
+                            grid = body.get("sheet") is True
+                            if not isinstance(images, list) or not (len(images) == 1 if grid else 2 <= len(images) <= 12):
+                                raise ValueError("Choose 2–12 transparent PNG files.")
+                            paths = []
+                            for data in images:
+                                tmp = _save_b64_temp(data, "pose.png")
+                                tmp_files.append(tmp)
+                                paths.append(tmp)
+                            self._send_json(svc.import_poses(name, body["state"], paths, body.get("replace"), grid=grid))
+                            return
                         if action == "recommend-motion":
                             self._send_json({"settings": svc.recommend_settings(name, body.get("mode"), body.get("drafts", {}))})
                             return
                         if action == "motion-preview" and body.get("atlas") is True:
-                            image, sheet = svc.preview_motion(name, body.get("state"), body.get("settings", {}), atlas=True)
+                            image, sheet = svc.preview_motion(name, body.get("state"), body.get("settings", {}), atlas=True, timing=body.get("timing"))
                             self._send_json({"image": base64.b64encode(image).decode("ascii"),
                                              "atlas": base64.b64encode(sheet).decode("ascii")})
                             return
                         if action == "motion-preview":
-                            image = svc.preview_motion(name, body.get("state"), body.get("settings", {}))
+                            image = svc.preview_motion(name, body.get("state"), body.get("settings", {}), timing=body.get("timing"))
                             self._send_json({"image": base64.b64encode(image).decode("ascii")})
                             return
                         if action == "plan":

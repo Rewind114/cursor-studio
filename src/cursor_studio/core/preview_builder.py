@@ -264,7 +264,7 @@ def render_animated_grid_gif(
     fl = _load_font(17)
     title = _preview_title(title, ft)
     label_field = _label_field(fl)
-    n_frames = min(len(v) for v in anim_map.values()) if anim_map else 1
+    n_frames = max(len(v) for v in anim_map.values()) if anim_map else 1
     durations = compute_gif_frame_durations_ms(n_frames, fps)
 
     gif_frames = []
@@ -283,7 +283,7 @@ def render_animated_grid_gif(
                 continue
             r, c = divmod(idx, cols)
             cx = mx + c * cw + cw // 2
-            im = anim_map[key][fi].resize((140, 140), Image.Resampling.LANCZOS)
+            im = anim_map[key][fi % len(anim_map[key])].resize((140, 140), Image.Resampling.LANCZOS)
             canvas.alpha_composite(im, (cx - 70, ty + r * ch + 4))
             lbl = str(st[label_field])
             lb = draw.textbbox((0, 0), lbl, font=fl)
@@ -458,9 +458,12 @@ function seek(value){
   el("seek").value=frame;
   el("frame").textContent=animated?(frame+1)+" / "+total:"";
   el("pause").textContent=paused?text("播放","Play"):text("暂停","Pause");
-  const pos="50% "+(100*frame/Math.max(1,total-1))+"%";
-  el("hero").style.objectPosition=pos;
-  cards.forEach(b=>b.firstChild.style.objectPosition=pos);
+  function position(img){
+    const count=Math.round(img.naturalHeight/img.naturalWidth)||total;
+    img.style.objectPosition="50% "+(100*(frame%count)/Math.max(1,count-1))+"%";
+  }
+  position(el("hero"));
+  cards.forEach(b=>position(b.firstChild));
 }
 el("pause").onclick=()=>{paused=!paused;seek(frame)};
 el("step").onclick=()=>{paused=true;seek(frame+1)};

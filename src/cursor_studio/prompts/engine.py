@@ -17,18 +17,10 @@ from typing import Any, Dict, List, Optional
 from cursor_studio.schema import ProjectManifest
 from cursor_studio.sheets import SHEETS
 from cursor_studio.prompts.poses import pose_text
+from cursor_studio.core.pointers import VALID_POINTER_STYLES, VALID_MOTIFS as _VALID_MOTIFS
 
-VALID_STYLES = (
-    "chibi_bold",
-    "flat_clean",
-    "tech_sharp",
-    "pixel_retro",
-    "pastel_bubble",
-    "ink_brush",
-    "neon_cyber",
-    "crystal_gem",
-)
-VALID_MOTIFS = ("star", "wheat", "paw", "petal", "diamond", "dot")
+VALID_STYLES = VALID_POINTER_STYLES
+VALID_MOTIFS = _VALID_MOTIFS
 
 
 @dataclass
@@ -131,7 +123,7 @@ def build_character_analysis_card(manifest: ProjectManifest) -> TaskCard:
         indent=2,
     )
 
-    prompt_zh = f"""先分析参考图，只返回角色设计 JSON，本步不画图。为同一角色设计 17 个缩小到 48 像素仍能区分的半身动作。
+    prompt_zh = f"""原图只确定角色身份。请把可复用的发型、服饰、配色和标志物与原场景、构图、姿势分开。先分析参考图，只返回角色设计 JSON，本步不画图。为同一角色设计 17 个缩小到 48 像素仍能区分的半身动作。
 
 要求：
 1. 仅输出**合法的纯 JSON 对象**（可用 ```json 代码块包裹，但不要修改字段名或添加注释）。
@@ -147,7 +139,7 @@ def build_character_analysis_card(manifest: ProjectManifest) -> TaskCard:
 请严格按以下 JSON 结构输出：
 {schema_example_zh}"""
 
-    prompt_en = f"""Analyze the attached character. Return a design JSON only. Do not draw yet. Plan 17 distinct bust poses readable at 48 pixels.
+    prompt_en = f"""Use the reference only for identity. Separate permanent features from the scene and pose. Analyze the attached character. Return a design JSON only. Do not draw yet. Plan 17 distinct bust poses readable at 48 pixels.
 
 REQUIREMENTS:
 1. Output ONLY a **valid JSON object** (you may wrap it in a ```json code block, no comments or trailing commas).
@@ -187,7 +179,7 @@ def build_pilot_card(manifest: ProjectManifest) -> TaskCard:
     notes = _IDENTITY_ZH + (manifest.character_notes or "")
     notes_en = _IDENTITY_EN + " " + (manifest.character_notes or "")
 
-    prompt_zh = f"""请根据我上传的角色参考图，生成一张高清 **2×1 横版（2:1 宽屏，左 1 右 1 共 2 个形态）** Q 版半身像风格试水图，用于确认鼠标表情包的统一画风。
+    prompt_zh = f"""仅保留参考角色的身份和标志性特征。重新设计一个大头小身的 Q 版人偶，左右两格沿用同一张脸和服装。请根据我上传的角色参考图，生成一张高清 **2×1 横版（2:1 宽屏，左 1 右 1 共 2 个形态）** Q 版半身像风格试水图，用于确认鼠标表情包的统一画风。
 
 核心构图与抠图规范（务必严格遵守）：
 - 建议 1024×512 像素，两格都画满指定动作，中间留出安全间距以免手臂相碰。
@@ -206,7 +198,7 @@ def build_pilot_card(manifest: ProjectManifest) -> TaskCard:
 
 交图前检查：左格放松，右格紧张。身体倾角、手臂轮廓、眼神、嘴形至少三项明显不同。缩小到 48 像素，遮住道具和汗滴，仍应一眼分清。若两格相似，保留左格，重新设计右格的身体和手势。禁止复制、镜像或只加特效。只交一张横图。"""
 
-    prompt_en = f"""Generate a crisp high-resolution **2x1 landscape (2:1 aspect ratio, 2 columns x 1 row, 2 distinct poses)** chibi character style-pilot sprite sheet based on the attached reference image.
+    prompt_en = f"""Use the source for identity only. Redesign the character as a large-headed chibi with identical facial design and clothes in both cells. Generate a crisp high-resolution **2x1 landscape (2:1 aspect ratio, 2 columns x 1 row, 2 distinct poses)** chibi character style-pilot sprite sheet based on the attached reference image.
 
 CRITICAL REQUIREMENTS:
 - Aim for 1024×512 px. Fill both cells and leave enough space between them to keep arms apart.
@@ -277,6 +269,8 @@ def build_static_sheet_cards(manifest: ProjectManifest, *, remaining: bool = Fal
         elif spec.layout == "classic":
             reuse_zh = "全套分三批重绘，试做图只作风格参考。"
             reuse_en = "Redraw the full set in three batches. Use the pilot as a style reference only."
+        reuse_zh += "原图只供辨认角色。严格沿用试画的 Q 版人偶头身比、脸型、发饰和服装。每格是一幅独立静态动作，不是连续动画。只画该动作需要的道具，双手分清握持点，活动手与脸之间留空，不用速度线、重影或重复肢体。"
+        reuse_en += " Use the source for identity only. Match the approved chibi proportions, face, accessories and costume. Each cell is an independent static pose. Draw only its specified prop with a clear grip. Separate the moving hand from the face. No motion streaks, ghosting or extra limbs."
         if count >= 9:
             reuse_zh += "格数较多，易拥挤。按格独立构图，别为容纳道具缩小人物。"
             reuse_en += " Crowding risk is high. Compose each cell separately and keep the character large."

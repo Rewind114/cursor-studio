@@ -38,10 +38,10 @@ Changes to artwork, layout, motion or rendering can make older previews and pack
 
 返修图片、调整布局或动作、升级渲染引擎都可能使旧预览和成品过期。先从页面提示的最早步骤重新生成并确认，再重建后续需要的内容。
 
-### Why does a state say "No eyes detected" or "Closed-eye ref rejected"? / 为什么提示未检测到眼部或闭眼参考图被回退？
-Side profiles, visors and tiny eyes can defeat automatic detection. A misaligned closed-eye image can cause ghosting and may be ignored. Place both eye markers in the animation editor from the viewer’s perspective, then check the blink frame by frame. Turn off blinking for an already closed eye.
+### Why does a state say "Eyes are hard to detect here — keeping original expression"? / 为什么提示「这张图的眼睛不太容易识别，已保留原表情」？
+Already-closed smiles, winks, heavy bangs, glasses, magnifying lenses, side profiles, or very tiny eyes automatically trigger RC15's safe protection mode so Cursor Studio never paints fake ovals or erases bangs. You can click **Adjust Manually** to drag the eye circles, click **✨ Make Blinking Natural** to import an AI-edited closed-eye image (local eye-only fusion), or choose **Keep Original**.
 
-侧脸、护目镜或极小的眼睛可能影响自动识别。闭眼参考图与原图错位时容易出现重影，系统可能跳过该图。按画面左右手动标记两只眼睛，再逐帧检查。原图已经闭眼时可关闭眨眼。
+原画本身已经闭眼、单眼眨眼、被刘海/眼镜/放大镜遮挡、侧脸或眼睛过小时，RC15 会自动启用安全保护模式并保留原表情，避免强行覆盖刘海或画错眼睛。你可以点击「手动调整」拖动眼位、点击「✨ 让眨眼更自然」导入外部 AI 生成的闭眼图做局部融合，或直接保持原表情。
 
 ## Installation & Restore / 安装与还原
 

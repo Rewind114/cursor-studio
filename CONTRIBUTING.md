@@ -46,7 +46,7 @@ python -m build
 python scripts/build_portable.py --output-dir dist/portable_test
 ```
 
-Run `python scripts/generate_brand_assets.py` from a clean source checkout to regenerate the five MIT examples, comparison figures, animated thumbnails and the local Demo Themes archive under `dist/rc10/`. This operation replaces generated brand files and can take several minutes. Simulated approvals are restricted to temporary synthetic samples. Never feed private artwork or an existing workspace to a fixture.
+Run `python scripts/generate_brand_assets.py` from a clean source checkout to regenerate the five MIT examples, comparison figures, animated thumbnails and the local Demo Themes archive under `dist/rc20/`. This operation replaces generated brand files and can take several minutes. Simulated approvals are restricted to temporary synthetic samples. Never feed private artwork or an existing workspace to a fixture.
 
 For local motion checks, use `python scripts/check_motion_quality.py --output qa_motion_sample` with an unused output directory and the editable package installed. Keep test output outside distributed files. When checking a built wheel, use a fresh environment from outside the source checkout and inspect `cursor_studio.__file__` before running tests.
 

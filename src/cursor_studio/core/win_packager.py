@@ -13,7 +13,7 @@ import threading
 import zipfile
 import zlib
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 from PIL import Image
 
 from cursor_studio.core.layout_engine import WIN_SIZES, build_win_hotspot_map
@@ -69,18 +69,69 @@ def encode_ani_from_frames(
     frames_256: List[Image.Image],
     hs_256: Tuple[float, float],
     fps: int = 12,
+    *,
+    deduplicate: bool = True,
+    step_jiffies: Optional[List[int]] = None,
 ) -> bytes:
-    """Pack 1 or N frames (256x256 RGBA) into a 7-tier PNG-in-CUR RIFF ACON .ani binary."""
+    """
+    Pack 1 or N frames (256x256 RGBA) into a 7-tier PNG-in-CUR RIFF ACON .ani binary.
+    RC16 Task D3: When a long-cycle animation (>= 8 steps) reuses identical body/open-eye frames,
+    deduplicates identical frames via SHA-256 and emits a standard Windows RIFF ACON `seq ` chunk
+    (`AF_ICON | AF_SEQUENCE`, flags=3), keeping 3.6-4.8s (72-96 step) natural blink cursors compact!
+    """
     hs_map = build_win_hotspot_map(hs_256)
     jiffies = max(1, int(round(60.0 / max(1, fps)))) if len(frames_256) > 1 else 6
-    cur_frames = [encode_cur_png_curs(fr, hs_map) for fr in frames_256]
+    n_steps = len(frames_256)
 
+    if step_jiffies is not None and len(step_jiffies) == n_steps:
+        rates = [max(1, int(j)) for j in step_jiffies]
+    else:
+        # Round elapsed time instead of accumulating rounding drift at e.g. 24 FPS.
+        ticks = [round(i * 60 / max(1, fps)) for i in range(n_steps + 1)]
+        rates = [max(1, b - a) for a, b in zip(ticks, ticks[1:])] if n_steps > 1 else [jiffies]
+
+    use_seq = False
+    unique_frames: List[Image.Image] = []
+    seq_indices: List[int] = []
+    if deduplicate and n_steps >= 8:
+        digest_to_idx: Dict[bytes, int] = {}
+        for fr in frames_256:
+            rgba = fr if fr.mode == "RGBA" else fr.convert("RGBA")
+            dig = hashlib.sha256(rgba.tobytes()).digest()
+            idx = digest_to_idx.get(dig)
+            if idx is None:
+                idx = len(unique_frames)
+                digest_to_idx[dig] = idx
+                unique_frames.append(rgba)
+            seq_indices.append(idx)
+        use_seq = len(unique_frames) < n_steps
+
+    if use_seq:
+        cur_frames = [encode_cur_png_curs(fr, hs_map) for fr in unique_frames]
+        n_unique = len(cur_frames)
+        # flags = 3 (AF_ICON=1 | AF_SEQUENCE=2)
+        anih = struct.pack("<9I", 36, n_unique, n_steps, 0, 0, 0, 0, jiffies, 3)
+        fram_body = bytearray(b"fram")
+        for c in cur_frames:
+            fram_body += _riff_chunk(b"icon", c)
+        seq_bytes = struct.pack(f"<{n_steps}I", *seq_indices)
+        rate_bytes = struct.pack(f"<{n_steps}I", *rates)
+        payload = (
+            b"ACON"
+            + _riff_chunk(b"anih", anih)
+            + _riff_chunk(b"seq ", seq_bytes)
+            + _riff_chunk(b"rate", rate_bytes)
+            + _riff_chunk(b"LIST", bytes(fram_body))
+        )
+        return b"RIFF" + struct.pack("<I", len(payload)) + payload
+
+    cur_frames = [encode_cur_png_curs(fr, hs_map) for fr in frames_256]
     n = len(cur_frames)
     anih = struct.pack("<9I", 36, n, n, 0, 0, 0, 0, jiffies, 1)
     fram_body = bytearray(b"fram")
     for c in cur_frames:
         fram_body += _riff_chunk(b"icon", c)
-    rate_bytes = struct.pack(f"<{n}I", *([jiffies] * n))
+    rate_bytes = struct.pack(f"<{n}I", *rates)
     payload = b"ACON" + _riff_chunk(b"anih", anih) + _riff_chunk(b"LIST", bytes(fram_body)) + _riff_chunk(b"rate", rate_bytes)
     return b"RIFF" + struct.pack("<I", len(payload)) + payload
 

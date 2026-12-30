@@ -1,0 +1,41 @@
+/* RC15 Eye Studio, Friendly Degradation Banner, Zoom Comparison & "Make Blinking Natural" Modal */
+.es-banner {
+  border: 1.5px solid #e7c87e; background: #fffaf0; border-radius: 12px;
+  padding: 10px 12px; margin-top: 8px; display: flex; align-items: center;
+  justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12.5px;
+}
+.es-banner.ok { border-color: #9dd9b8; background: #f2fbf6; }
+.es-banner-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+#motion-stage { overflow: hidden; }
+#motion-viewport { transition: transform .18s ease; transform-origin: 50% 42%; }
+#motion-viewport.face-zoom {
+  transform: scale(2.15);
+  transform-origin: 50% 42%;
+}
+
+dialog#eye-keyframe-dialog {
+  width: min(760px, 94vw); max-height: 90vh; padding: 0; border-radius: 18px;
+  border: 1.5px solid var(--border); background: var(--panel); color: var(--ink);
+  box-shadow: 0 24px 64px rgba(15, 20, 40, .35); overflow: hidden;
+}
+dialog#eye-keyframe-dialog::backdrop { background: rgba(15, 19, 34, .56); backdrop-filter: blur(3px); }
+.ek-wrap { display: flex; flex-direction: column; max-height: 90vh; }
+.ek-head {
+  padding: 14px 18px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.ek-head h3 { margin: 0; font-size: 16px; }
+.ek-body { padding: 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.ek-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 680px) { .ek-grid { grid-template-columns: 1fr; } }
+.ek-compare {
+  display: flex; gap: 12px; align-items: center; justify-content: center;
+  padding: 10px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--border);
+}
+.ek-compare figure { margin: 0; text-align: center; }
+.ek-compare img { width: 128px; height: 128px; object-fit: contain; border-radius: 10px; background: #f8f7f3; border: 1px solid var(--border); }
+.ek-compare figcaption { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.ek-status-box { padding: 10px 12px; border-radius: 10px; font-size: 12.5px; border: 1.5px solid var(--border); }
+.ek-status-box.ok { border-color: #8fd2ae; background: #edfbf3; color: #1b6940; }
+.ek-status-box.err { border-color: #e9a3a3; background: #fff2f2; color: #a82424; }

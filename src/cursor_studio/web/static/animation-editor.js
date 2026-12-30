@@ -6,8 +6,8 @@ const MotionEditor = (() => {
   const route = suffix => "/api/projects/" + encodeURIComponent(CURRENT) + "/" + suffix;
   const labels = key => CS_I18N.t(key);
   const ids = ["left_eye","right_eye","face","neck","left_shoulder","right_shoulder","center","left_hand","right_hand","base"];
-  const colors = {protect:"#7447ea", move:"#1d9b77", hair:"#009ad7", prop:"#e49614", fixed:"#e33f62"};
-  const modes = ["natural","lively","expressive","quiet","custom"];
+  const colors = {protect:"#7447ea", move:"#1d9b77", hair:"#009ad7", prop:"#e49614", fixed:"#e33f62",left_hand:"#e09853",right_hand:"#ff8979",body:"#318878"};
+  const modes = ["doll","performance","poses","natural","lively","expressive","quiet","custom"];
   const undo = [], redo = [];
   let wired = false, lastKey = "", project = "", revision = "", generation = 0;
   let paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -26,9 +26,12 @@ const MotionEditor = (() => {
     ++generation;
     ++ticket;
     clearTimeout(timer);
+    $("perf-duration").value="";
+    clearPoses();
     project = lastKey = revision = "";
     rig = rigImage = gesture = null;
     undo.length = redo.length = 0;
+    $("motion-recover").hidden = true;
     $("rig-controls").open = false;
     $("motion-review").close();
     $("motion-view").value = "live";
@@ -43,10 +46,16 @@ const MotionEditor = (() => {
       motionEdits.clear();
       clear();
     }
+    const prev = project === CURRENT ? $("perf-duration").value : "";
+    if (project !== CURRENT) clearPoses();
+    const m = STATUS.manifest;
+    $("perf-duration").replaceChildren(new Option((m.n_frames/m.fps).toFixed(1)+" s · "+L("当前","Current"),""),
+      ...[[24,20],[48,20],[60,20],[60,15],[60,12],[60,10]].map(([n,f])=>new Option(n/f+" s · "+f+" fps",n+"/"+f)));
+    $("perf-duration").value=prev;
     project = CURRENT;
     revision = token;
     choices("motion-mode", modes, "mode.");
-    choices("motion-batch", ["auto","natural","lively","reduce","quiet","eyes","reset"], "batch.");
+    choices("motion-batch", ["auto","dolls","smart","natural","lively","reduce","quiet","eyes","reset"], "batch.");
     choices("rig-tool", ["points","brush","eraser","pan"], "rig.");
     choices("rig-point", ids, "rig.");
     choices("rig-region", Object.keys(colors), "rig.");
@@ -76,11 +85,21 @@ const MotionEditor = (() => {
         const raw = sessionStorage.getItem("cs-motion:" + project);
         if (raw) {
           const saved = JSON.parse(raw);
-          sessionStorage.removeItem("cs-motion:" + project);
-          if (saved.rev===token && saved.base===JSON.stringify(STATUS.motion_settings)
-              && confirm(L("恢复上次未保存的动作调整？","Restore unsaved motion edits?"))) {
-            edit(saved.changes);
+          const bar = $("motion-recover");
+          const storageKey = "cs-motion:" + project;
+          bar.hidden = saved.rev!==token || saved.base!==JSON.stringify(STATUS.motion_settings)
+            || !saved.changes || !Object.keys(saved.changes).length;
+          function dismiss() {
+            bar.hidden = true;
+            try { sessionStorage.removeItem(storageKey); } catch {}
           }
+          $("recover-no").onclick = dismiss;
+          $("recover-yes").onclick = () => {
+            if (bar.hidden || motionEdits.size || $("motion-fields").disabled) return;
+            edit(saved.changes);
+            dismiss();
+            showMotionState();
+          };
         }
       } catch {}
     }
@@ -89,6 +108,7 @@ const MotionEditor = (() => {
   }
 
   function sync(key) {
+    if (!$("doll-panel").hidden) clearKeys();
     $("motion-undo").disabled = !undo.length;
     $("motion-redo").disabled = !redo.length;
     const strip = $("motion-strip");
@@ -117,6 +137,7 @@ const MotionEditor = (() => {
       else motionEdits.set(key,st);
     }
     if (changed) {
+      $("motion-recover").hidden = true;
       undo.push(before);
       if (undo.length>60) undo.shift();
       redo.length = 0;
@@ -134,6 +155,8 @@ const MotionEditor = (() => {
 
   function select(key) {
     if (key!==lastKey) {
+      clearPoses();
+      if (!$("doll-panel").hidden) setupLibrary();
       ++ticket;
       rig = rigImage = gesture = null;
       lastKey = key;
@@ -143,6 +166,11 @@ const MotionEditor = (() => {
     clearTimeout(timer);
     frames = 0;
     $("motion-trial").hidden=true;
+    $("motion-trial").onload = $("motion-trial").onerror = null;
+    $("motion-current").textContent = $("motion-state").selectedOptions[0].textContent;
+    const poster = $("motion-poster");
+    poster.src = Array.from($("motion-strip").children).find(b => b.dataset.state === key).firstChild.src;
+    poster.hidden = false;
     if ($("rig-controls").open) {
       if (!rig) loadRig();
       else paint();
@@ -162,22 +190,25 @@ const MotionEditor = (() => {
       timer = setTimeout(() => {
         frame = (frame+1)%frames;
         display();
-      },1000/((STATUS.manifest.fps || 20)*Number($("motion-rate").value)));
+      },1000/((($("motion-view").value!=="saved" && timing()?.fps) || STATUS.manifest.fps || 20)*Number($("motion-rate").value)));
     }
   }
 
-  function picture(url,id) {
+  function picture(url,id,onFailure) {
     const img = $("motion-trial");
     img.onload = () => {
       if (id!==motionSerial || project!==CURRENT) return;
       frames = Math.max(1, Math.round(img.naturalHeight / img.naturalWidth));
       frame=0;
+      $("motion-poster").hidden = true;
       img.hidden=false;
       $("motion-message").textContent="";
       display();
     };
     img.onerror = () => {
-      if (id===motionSerial) $("motion-message").textContent=L("预览图暂不可用","Preview unavailable");
+      if (id!==motionSerial || project!==CURRENT) return;
+      if (onFailure) return onFailure();
+      $("motion-message").textContent=L("预览图暂不可用","Preview unavailable");
     };
     img.src=url;
   }
@@ -208,7 +239,11 @@ const MotionEditor = (() => {
     try {
       const {item,image} = await fetchRig(key);
       if (id !== ticket || key !== current() || work!==CURRENT) return;
-      rig = item;
+      const layers = new Image();
+      layers.src = "data:image/png;base64," + item.layers;
+      await layers.decode();
+      if (id !== ticket || key !== current() || work!==CURRENT) return;
+      rig = {...item,layers};
       rigImage = image;
       paint();
     } catch {
@@ -243,7 +278,7 @@ const MotionEditor = (() => {
     ctx.translate((.5+pan[0])*width,(.5+pan[1])*width);
     ctx.scale(px,px);
     ctx.translate(-.5,-.5);
-    ctx.drawImage(rigImage,0,0,1,1);
+    ctx.drawImage($("rig-layers").checked ? rig.layers : rigImage,0,0,1,1);
     if ($("rig-visible").checked) {
       ctx.lineCap="round";
       ctx.lineJoin="round";
@@ -490,7 +525,7 @@ const MotionEditor = (() => {
           if (!valid()) return;
           progress.textContent=L("正在试播 ","Rendering ")+(i+1)+" / "+st.length;
           const key=item.key;
-          const data=await api(route("motion-preview"),"POST",{state:key,settings:settings(key)});
+          const data=await api(route("motion-preview"),"POST",{state:key,settings:settings(key), timing:timing()});
           if (!valid()) return;
           diff.children[i].querySelector("img").src="data:image/png;base64,"+data.image;
         }
@@ -540,6 +575,31 @@ const MotionEditor = (() => {
         display();
       };
     }
+    $("perf-parts").onclick=async()=>{
+      const key=current();
+      try {
+        const {zip}=await api(route("motion-parts"),"POST",{state:key,settings:settings(key)});
+        const a=document.createElement("a");
+        a.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(zip),c=>c.charCodeAt(0))],{type:"application/zip"}));
+        a.download=key+"-regions.zip";
+        a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+      } catch(e){toast(e.message,true)}
+    };
+    $("rig-layers").onchange=paint;
+    $("perf-duration").onchange=showMotionState;
+    $("doll-batch").onclick=()=>{$("motion-batch").value="dolls";review("batch")};
+    $("doll-show").onclick=()=>toggleTool("doll-panel");
+    $("doll-select").onchange=clearKeys;
+    $("doll-generate").onclick=generateKeys;
+    $("perf-smart").onclick=()=>{$("motion-batch").value="smart";review("batch")};
+    $("perf-custom").onclick=()=>{$("rig-controls").open=true;$("rig-controls").scrollIntoView({block:"nearest"})};
+    $("perf-open").onclick=()=>toggleTool("perf-panel");
+    $("perf-files").onchange=()=>{
+      const files=Array.from($("perf-files").files).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+      $("perf-list").textContent=files.map(f=>f.name).join(" → ");
+    };
+    $("perf-save").onclick=importPoses;
     $("motion-apply").onclick=()=>review("batch");
     $("motion-all").onclick=()=>review("all");
     $("motion-close").onclick=()=>$("motion-review").close();
@@ -598,5 +658,108 @@ const MotionEditor = (() => {
     });
     document.addEventListener("visibilitychange",display);
   }
-  return {clear, init, select, sync, edit, play, original};
+  function timing() {
+    const v=$("perf-duration").value;
+    if (!v) return null;
+    const [n_frames,fps]=v.split("/").map(Number);
+    return {n_frames,fps};
+  }
+  let poseRequest=0;
+  function clearKeys(){
+    ++poseRequest;
+    $("doll-keys").replaceChildren();
+    $("doll-apply").hidden=$("doll-save").hidden=true;
+    $("doll-apply").onclick=$("doll-save").onclick=null;
+    $("doll-generate").disabled=false;
+    $("doll-note").textContent=labels("doll.note");
+  }
+  function setupLibrary(){
+    clearKeys();
+    const {items,suggested}=STATUS.doll_library;
+    const rec=suggested[current()];
+    $("doll-select").replaceChildren(...Object.entries(items).map(([id,names])=>
+      new Option(L(...names)+(id===rec?L(" · 推荐"," · Suggested"):""),id)));
+    const st=settings(current());
+    addRecipes($("doll-select"), current());
+    $("doll-select").value=st.motion_mode==="doll"?(st.performance_recipe || st.motion_preset):rec;
+  }
+  async function generateKeys(){
+    clearKeys();
+    const serial=poseRequest,key=current(),work=CURRENT;
+    const selected=$("doll-select").value;
+    const base=Object.hasOwn(STATUS.doll_library.items,selected);
+    const draft={...settings(key),motion_mode:"doll",performance_recipe:base?"":selected,
+      motion_preset:base?selected:STATUS.doll_library.suggested[key],
+      use_bframe:false,particle:"none",eye_style:"auto"};
+    $("doll-generate").disabled=true;
+    $("doll-note").textContent=L("正在用这张静态人偶生成 8 个姿势…","Drawing eight poses locally…");
+    try {
+      const {frames,zip}=await api(route("doll-keys"),"POST",{state:key,settings:draft});
+      if (serial!==poseRequest || work!==CURRENT || key!==current()) return;
+      frames.forEach((data,i)=>{
+        const img=new Image();
+        img.src="data:image/png;base64,"+data;
+        img.alt=String(i+1);
+        img.style.width="100%";
+        $("doll-keys").append(img);
+      });
+      $("doll-apply").hidden=draft.motion_locked;
+      $("doll-save").hidden=false;
+      $("doll-note").textContent=draft.motion_locked ? L("动作已锁定，仅供预览。","Locked. Preview only.") : labels("doll.ready");
+      $("doll-apply").onclick=()=>{commitOne(draft);toggleTool(null)};
+      $("doll-save").onclick=()=>{
+        const a=document.createElement("a");
+        a.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(zip),c=>c.charCodeAt(0))],{type:"application/zip"}));
+        a.download=key+"-"+(draft.performance_recipe||draft.motion_preset)+".zip";
+        a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+      };
+    }catch(e){if(serial===poseRequest)$("doll-note").textContent=e.message}
+    finally{if(serial===poseRequest)$("doll-generate").disabled=false}
+  }
+  function toggleTool(panel) {
+    const opening = panel && $(panel).hidden;
+    for (const [button, target] of [["doll-show","doll-panel"],["perf-open","perf-panel"]]) {
+      const visible = target === panel && opening;
+      $(target).hidden = !visible;
+      $(button).setAttribute("aria-expanded", String(visible));
+    }
+    if (!$("doll-panel").hidden) setupLibrary();
+  }
+  function clearPoses(){
+    clearKeys();
+    toggleTool(null);
+    $("perf-files").value="";
+    $("perf-list").textContent="";
+  }
+  async function importPoses(){
+    const key=current(),work=CURRENT;
+    const files=Array.from($("perf-files").files).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+    if (files.length<1 || files.length>12 || files.reduce((n,f)=>n+f.size,0)>12*1024*1024)
+      return toast(L("请选择一张 4×2 拼图或 2–12 张透明 PNG，总计不超过 12 MB。","Use a 4×2 sheet or 2–12 transparent PNGs up to 12 MB total."),true);
+    if (settings(key).motion_locked) return toast(L("请先解锁动作。","Unlock this pose first."),true);
+    const replace=STATUS.pose_tracks.includes(key);
+    if (replace && !confirm(L("替换此动作的关键图？已确认的相关动画将需要重新生成。","Replace these poses? Rebuild any affected animation."))) return;
+    $("perf-save").disabled=true;
+    try {
+      const images=await Promise.all(files.map(file=>fileToB64(file)));
+      if (work!==CURRENT || current()!==key) return;
+      await api(route("import-poses"),"POST",{state:key,images,replace,sheet:files.length===1});
+      if (work!==CURRENT) return;
+      if (!STATUS.pose_tracks.includes(key)) STATUS.pose_tracks.push(key);
+      if (replace && STATUS.motion_settings[key].motion_mode==="poses") STATUS.stale_artifacts.animated = true;
+      if (current()!==key) return;
+      clearPoses();
+      commitOne({...settings(key),motion_mode:"poses",pose_engine:$("pose-engine").value});
+      if (replace && STATUS.motion_settings[key].motion_mode==="poses") {
+        $("anim-preview-area").hidden=$("open-preview-html").hidden=$("btn-gate4").hidden=true;
+        $("btn-animate-inc").hidden=false;
+        STATUS.valid_gates.animated_approved=false;
+        $("btn-gate4").disabled=true;
+      }
+      toast(L("关键图已导入，请检查试播并重新生成。","Poses imported. Check playback and rebuild."));
+    } catch(e){toast(e.message,true)}
+    finally {$("perf-save").disabled=false}
+  }
+  return {clear, init, select, sync, edit, play, original, timing, picture};
 })();

@@ -157,6 +157,7 @@ def verify_ani_structure(path: Path) -> Tuple[bool, Dict[str, Any]]:
     anih = None
     icons: List[bytes] = []
     rates = None
+    seq = None
     while pos + 8 <= len(raw):
         fcc = raw[pos : pos + 4]
         sz = struct.unpack("<I", raw[pos + 4 : pos + 8])[0]
@@ -169,6 +170,10 @@ def verify_ani_structure(path: Path) -> Tuple[bool, Dict[str, Any]]:
             if sz % 4:
                 return False, {"error": "Invalid rate chunk size"}
             rates = struct.unpack(f"<{sz // 4}I", data)
+        elif fcc == b"seq ":
+            if sz % 4:
+                return False, {"error": "Invalid seq chunk size"}
+            seq = struct.unpack(f"<{sz // 4}I", data)
         elif fcc == b"LIST" and data[:4] == b"fram":
             lp = 4
             while lp + 8 <= len(data):
@@ -185,7 +190,17 @@ def verify_ani_structure(path: Path) -> Tuple[bool, Dict[str, Any]]:
         return False, {"error": "Missing anih or icon frames"}
     if anih[1] != len(icons):
         return False, {"error": f"anih nFrames={anih[1]} != icon count={len(icons)}"}
-    if anih[2] != len(icons) or not anih[7] or (rates is not None and not all(rates)):
+    anih_flags = anih[8]
+    uses_seq = bool(anih_flags & 2)
+    if uses_seq:
+        if seq is None or len(seq) != anih[2]:
+            return False, {"error": f"AF_SEQUENCE set but seq count={len(seq) if seq is not None else None} != anih nSteps={anih[2]}"}
+        if any(idx >= len(icons) for idx in seq):
+            return False, {"error": f"seq index out of range (max icon index={len(icons) - 1})"}
+    else:
+        if anih[2] != len(icons):
+            return False, {"error": "Invalid animation step count or zero frame duration"}
+    if not anih[7] or (rates is not None and not all(rates)):
         return False, {"error": "Invalid animation step count or zero frame duration"}
     if rates is not None and len(rates) != anih[2]:
         return False, {"error": f"rate count={len(rates)} != anih nSteps={anih[2]}"}
@@ -232,6 +247,8 @@ def verify_ani_structure(path: Path) -> Tuple[bool, Dict[str, Any]]:
     return True, {
         "bytes": len(raw),
         "frames_checked": len(icons),
+        "steps_total": anih[2],
+        "uses_seq": uses_seq,
         "tiers_checked": total_tiers_checked,
         "png_chunks_verified": total_chunks_checked,
         "jiffies": anih[7],

@@ -16,7 +16,7 @@ def git(*args: str) -> str:
 
 
 def preflight(expected: str, tag: str, sha: str = "", ref: str = "") -> str:
-    if not re.fullmatch(r"\d+\.\d+\.\d+(?:rc\d+)?", expected):
+    if not re.fullmatch(r"\d+\.\d+\.\d+(?:rc\d+(?:\.post\d+)?)?", expected):
         raise ValueError("Expected a release or RC version")
     project = Path("pyproject.toml").read_text("utf8").split("[project]", 1)[1].split("\n[", 1)[0]
     runtime = Path("src/cursor_studio/__init__.py").read_text("utf8")

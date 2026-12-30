@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: Cursor Studio Version
-      placeholder: e.g. 1.0.0rc10 (run `cursor-studio --version` or check README.txt)
+      placeholder: e.g. 1.0.0rc14 (run `cursor-studio --version` or check README.txt)
     validations:
       required: true
   - type: dropdown

@@ -2,9 +2,9 @@
 Reproducible Windows x64 Portable App (`CursorStudio.exe`) builder using PyInstaller (--onedir).
 
 - Keeps build tooling (`pyinstaller`) cleanly isolated from runtime dependencies.
-- Bundles ONLY core offline dependencies (`Pillow`, `numpy`, stdlib) + bundled data/web assets.
+- Optionally includes a verified offline anime model alongside core dependencies (`Pillow`, `numpy`, stdlib) + bundled data/web assets.
 - Outputs:
-    dist/rc10/Cursor-Studio-v<version>-Windows-x64/
+    dist/rc20/Cursor-Studio-v<version>-Windows-x64/
     ├── CursorStudio.exe
     ├── runtime/
     ├── LICENSE
@@ -12,19 +12,22 @@ Reproducible Windows x64 Portable App (`CursorStudio.exe`) builder using PyInsta
     ├── ASSETS_LICENSE.md
     └── README.txt
   and:
-    dist/rc10/Cursor-Studio-v<version>-Windows-x64.zip
+    dist/rc20/Cursor-Studio-v<version>-Windows-x64.zip
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import Optional
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
@@ -87,7 +90,61 @@ def _ensure_build_python(work_dir: Path, python_exe: Optional[str]) -> Path:
     return py_in_venv
 
 
-def build_portable(output_root: Path, python_exe: Optional[str] = None, skip_zip: bool = False) -> Path:
+def stage_showcase(edition: Path, root: Path) -> str:
+    """Export a curated edition, never a recursive copy of the user's workspace."""
+    from PIL import Image
+    from cursor_studio.schema import ProjectManifest, sha256_file
+    from cursor_studio.services.showcase import PACKS, STATES, _asset
+
+    source = edition.resolve(strict=True)
+    slug = source.name
+    if not re.fullmatch(r"[a-z][a-z0-9_]{0,47}", slug):
+        raise ValueError("Invalid edition ID")
+    info = json.loads(_asset(source, "edition.json").read_bytes())
+    manifest = ProjectManifest.from_dict(json.loads(_asset(source, "project.json").read_bytes()))
+    if (manifest.project_name != slug or manifest.stage != "init" or manifest.gate_approvals
+            or [s["key"] for s in manifest.states] != list(STATES)
+            or not info["packages"] or not info["packages"].keys() <= PACKS.keys()):
+        raise ValueError("Expected an editable, curated gallery edition")
+    out = root / slug
+    out.mkdir(parents=True)
+
+    def copy(rel):
+        dest = out / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        return shutil.copyfile(_asset(source, rel), dest)
+
+    for platform, record in info["packages"].items():
+        path = copy(PACKS[platform])
+        if path.stat().st_size != record["size"] or sha256_file(path) != record["sha256"]:
+            raise ValueError(f"Corrupt download: {slug}/{platform}")
+    for state in manifest.states:
+        key = state["key"]
+        for rel in (f"cards/{key}.png", f"stickers_static/{STATES[key]['id']:02d}_{key}.png"):
+            with Image.open(copy(rel)) as image:
+                if image.format != "PNG":
+                    raise ValueError(f"Invalid image: {rel}")
+                image.verify()
+        with Image.open(copy(f"motion/{key}.gif")) as gif:
+            if gif.format != "GIF" or gif.n_frames < 2 or gif.info.get("loop") != 0:
+                raise ValueError(f"Invalid animation: {key}")
+        for kind in ("blink", "bframe", "poses"):
+            rel = f"raw/{kind}_{key}.png"
+            if (source / rel).exists() or (kind == "poses" and state.get("motion_mode") == "poses"):
+                copy(rel)
+    # The finished sprite serves as the draft's reference. The editor creates
+    # a fresh two-pose anchor on save, so neither original input is distributed.
+    manifest.source_image = "stickers_static/01_Normal.png"
+    manifest.style_anchor = ""
+    manifest.history = []
+    (out / "project.json").write_text(json.dumps(manifest.to_dict(), ensure_ascii=False), encoding="utf8")
+    (out / "edition.json").write_text(json.dumps({"title": info["title"], "packages": info["packages"]},
+                                               ensure_ascii=False), encoding="utf8")
+    return info["title"]
+
+
+def build_portable(output_root: Path, python_exe: Optional[str] = None, skip_zip: bool = False, model: Optional[Path] = None,
+                   demo_showcase: Optional[Path] = None, editions=()) -> Path:
     if sys.platform != "win32":
         raise RuntimeError("Windows portable executable build must run on Windows (win32).")
 
@@ -130,9 +187,13 @@ def build_portable(output_root: Path, python_exe: Optional[str] = None, skip_zip
             "--specpath", str(pyi_spec),
             "--add-data", f"{data_dir}{sep}cursor_studio/data",
             "--add-data", f"{web_dir}{sep}cursor_studio/web/static",
+            "--copy-metadata", "Pillow",
+            "--copy-metadata", "numpy",
             "--hidden-import", "cursor_studio.cli",
             "--hidden-import", "cursor_studio.web.server",
             "--hidden-import", "cursor_studio.services.export_service",
+            "--hidden-import", "cursor_studio.core.eyes",
+            "--hidden-import", "cursor_studio.core.pointers",
             "--exclude-module", "tkinter",
             "--exclude-module", "matplotlib",
             "--exclude-module", "scipy",
@@ -141,6 +202,23 @@ def build_portable(output_root: Path, python_exe: Optional[str] = None, skip_zip
             "--exclude-module", "openai",
             "--exclude-module", "requests",
         ]
+        if model:
+            import hashlib
+            from cursor_studio.core.figure import MODEL_SHA256
+            if hashlib.sha256(model.read_bytes()).hexdigest() != MODEL_SHA256:
+                raise ValueError("Expected verified skytnt/anime-seg isnetis.onnx")
+            license_file = model.with_name("Apache-2.0.txt")
+            if not license_file.is_file():
+                raise FileNotFoundError(license_file)
+            ort = Path(subprocess.check_output([str(build_py), "-c",
+                "import onnxruntime;print(onnxruntime.__file__)"], text=True).strip()).parent
+            cmd.extend(["--collect-binaries", "onnxruntime"])
+        else:
+            cmd.extend(["--exclude-module", "onnxruntime"])
+        py_license = Path(subprocess.check_output([str(build_py), "-c",
+            "import sys; print(sys.base_prefix)"], text=True).strip()) / "LICENSE.txt"
+        if py_license.is_file():
+            cmd.extend(["--add-data", f"{py_license}{sep}licenses/python"])
         if icon_path.is_file():
             cmd.extend(["--icon", str(icon_path)])
         cmd.append(str(entry_script))
@@ -156,11 +234,29 @@ def build_portable(output_root: Path, python_exe: Optional[str] = None, skip_zip
             shutil.rmtree(final_dir)
         shutil.copytree(built_dir, final_dir)
 
+    if model:
+        models = final_dir / "models"
+        models.mkdir()
+        shutil.copy2(model, models / "isnetis.onnx")
+        shutil.copy2(license_file, models)
+        for file in ("LICENSE", "ThirdPartyNotices.txt", "Privacy.md"):
+            shutil.copy2(ort / file, models / ("onnxruntime-" + file))
+
+    selected = ([demo_showcase] if demo_showcase else []) + list(editions)
+    titles = [stage_showcase(folder, final_dir / "showcase") for folder in selected]
+    guide = ""
+    if titles:
+        guide = ("\n\n成品展览 / Cursor gallery\n" + " · ".join(titles) +
+                 "\n请保留 showcase 目录。点击系统名称下载，选择「调整单图」可另存副本。"
+                 "\nKeep the showcase folder. Choose a platform to download or Edit one to save a copy."
+                 "\n没有 RIFE 模型时，副本使用标准补间。原版下载和预览不受影响。"
+                 "\nWithout RIFE, copies use standard interpolation. Original downloads and previews stay intact.\n")
+
     # Copy required legal notices & portable README
     for filename in ("LICENSE", "THIRD_PARTY_NOTICES.md", "ASSETS_LICENSE.md"):
         shutil.copy2(REPO_ROOT / filename, final_dir / filename)
     (final_dir / "README.txt").write_text(
-        PORTABLE_README.format(version=__version__).replace("\n", "\r\n"),
+        (PORTABLE_README.format(version=__version__) + guide).replace("\n", "\r\n"),
         encoding="utf-8", newline="",
     )
 
@@ -182,11 +278,14 @@ def build_portable(output_root: Path, python_exe: Optional[str] = None, skip_zip
 
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Build Cursor Studio Windows x64 Portable Edition.")
-    parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / "dist" / "rc10")
+    parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / "dist" / "rc20")
     parser.add_argument("--python", default=None, help="Optional Python interpreter path for isolated build")
+    parser.add_argument("--model", type=Path, help="Local isnetis.onnx with adjacent Apache-2.0.txt")
+    parser.add_argument("--showcase", "--demo-showcase", type=Path, action="append", default=[],
+                        help="Include one curated gallery edition. Repeat for each selected theme.")
     parser.add_argument("--no-zip", action="store_true", help="Build portable folder only without ZIP archive")
     args = parser.parse_args(argv)
-    build_portable(args.output_dir, python_exe=args.python, skip_zip=args.no_zip)
+    build_portable(args.output_dir, python_exe=args.python, skip_zip=args.no_zip, model=args.model, editions=args.showcase)
     return 0
 
 

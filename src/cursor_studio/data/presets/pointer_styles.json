@@ -5,36 +5,56 @@
       "name_en": "Chibi Bold",
       "description": "圆润粗深色外描边、温暖底色与主题强调色，百搭二次元/萌宠/Q版角色",
       "description_en": "Rounded bold outline with warm fill and accent motif — fits chibi, anime & mascots.",
+      "category": "cute",
+      "recommended": true,
+      "shape": "classic_chibi",
+      "material": "matte",
+      "motif": "star",
+      "pointer_motion": "none",
       "stroke_ratio": 1.0,
-      "corner_roundness": 1.0,
-      "motif": "star"
+      "corner_roundness": 1.0
     },
     "flat_clean": {
       "name": "简约扁平",
       "name_en": "Flat Clean",
       "description": "纤细利落描边与清爽现代圆角，适合极简插画、头像与日常办公",
       "description_en": "Crisp thin stroke with clean modern corners — great for minimal art & everyday desktop use.",
+      "category": "minimal",
+      "recommended": false,
+      "shape": "classic_flat",
+      "material": "matte",
+      "motif": "dot",
+      "pointer_motion": "none",
       "stroke_ratio": 0.65,
-      "corner_roundness": 0.75,
-      "motif": "dot"
+      "corner_roundness": 0.75
     },
     "tech_sharp": {
       "name": "锐利机甲",
       "name_en": "Tech Sharp",
       "description": "硬朗折角与几何金属高光，适合机甲、科幻、电竞或冷色调角色",
       "description_en": "Sharp angular silhouette with geometric highlights — ideal for sci-fi, mecha & esports themes.",
+      "category": "tech",
+      "recommended": false,
+      "shape": "classic_tech",
+      "material": "metallic",
+      "motif": "diamond",
+      "pointer_motion": "sheen_sweep",
       "stroke_ratio": 0.75,
-      "corner_roundness": 0.18,
-      "motif": "diamond"
+      "corner_roundness": 0.18
     },
     "pixel_retro": {
       "name": "复古像素",
       "name_en": "Pixel Retro",
       "description": "阶梯像素化轮廓与硬朗颗粒质感，适合像素风角色与复古游戏同人",
       "description_en": "Crisp stepped pixel-art edges — matches retro games and pixel-art sprites.",
+      "category": "minimal",
+      "recommended": false,
+      "shape": "classic_pixel",
+      "material": "pixel",
+      "motif": "star",
+      "pointer_motion": "none",
       "stroke_ratio": 0.95,
       "corner_roundness": 0.3,
-      "motif": "star",
       "pixelate_grid": 26
     },
     "pastel_bubble": {
@@ -42,36 +62,436 @@
       "name_en": "Pastel Bubble",
       "description": "圆鼓鼓软萌轮廓配奶油柔光高光点，适合少女、甜系、毛绒与萌宠角色",
       "description_en": "Plump marshmallow contour with glossy bubble speculars — soft pastel & cute themes.",
+      "category": "cute",
+      "recommended": false,
+      "shape": "classic_pastel",
+      "material": "glossy",
+      "motif": "petal",
+      "pointer_motion": "none",
       "stroke_ratio": 0.92,
-      "corner_roundness": 1.35,
-      "motif": "petal"
+      "corner_roundness": 1.35
     },
     "ink_brush": {
       "name": "国风墨韵",
       "name_en": "Ink Brush",
       "description": "修长剑锋折角、浓墨外框与宣纸描金细节，适合古风、仙侠、汉服与国漫角色",
       "description_en": "Slender calligraphic blade with ink contour and gilded trim — ideal for traditional ink & xianxia themes.",
+      "category": "fantasy",
+      "recommended": false,
+      "shape": "classic_ink",
+      "material": "watercolor",
+      "motif": "wheat",
+      "pointer_motion": "none",
       "stroke_ratio": 0.85,
-      "corner_roundness": 0.35,
-      "motif": "wheat"
+      "corner_roundness": 0.35
     },
     "neon_cyber": {
       "name": "霓虹电光",
       "name_en": "Neon Cyber",
       "description": "深邃暗夜内核搭配双层荧光霓虹描边，适合暗色桌面、赛博与电竞风格",
       "description_en": "Obsidian core with luminous neon rim glow — stands out sharply on both dark and light screens.",
+      "category": "tech",
+      "recommended": false,
+      "shape": "classic_neon",
+      "material": "neon_glow",
+      "motif": "diamond",
+      "pointer_motion": "energy_flow",
       "stroke_ratio": 0.82,
-      "corner_roundness": 0.24,
-      "motif": "diamond"
+      "corner_roundness": 0.24
     },
     "crystal_gem": {
       "name": "晶钻魔法",
       "name_en": "Crystal Gem",
       "description": "多面体宝石明暗切面与星芒高光，适合魔法少女、精灵与华丽幻想角色",
       "description_en": "Two-tone faceted crystal bevels with star sparkle — magical girl, fantasy & fairy vibes.",
+      "category": "magic",
+      "recommended": false,
+      "shape": "classic_crystal",
+      "material": "crystal",
+      "motif": "star",
+      "pointer_motion": "gem_glint",
       "stroke_ratio": 0.78,
-      "corner_roundness": 0.12,
-      "motif": "star"
+      "corner_roundness": 0.12
+    },
+    "star_wand": {
+      "name": "星辉魔杖",
+      "name_en": "Starlight Wand",
+      "description": "修长魔法杖身配星芒杖头与羽翼饰件，尖端星尖精准定位，魔法少女与魔女主题首选",
+      "description_en": "Slender arcane wand with star-burst finial, winged collar, and crisp radiant click tip.",
+      "category": "magic",
+      "recommended": true,
+      "shape": "star_wand",
+      "material": "glossy",
+      "motif": "star",
+      "pointer_motion": "sparkle",
+      "stroke_ratio": 0.88,
+      "corner_roundness": 0.65
+    },
+    "quill_pen": {
+      "name": "羽毛笔",
+      "name_en": "Feather Quill",
+      "description": "斜向华丽羽毛轮廓与锐利墨水笔尖，自带分叉羽片与金色羽轴，书卷与学院风绝配",
+      "description_en": "Angled sculpted feather plume with notched vanes, gilded shaft, and razor-accurate fountain nib.",
+      "category": "nature",
+      "recommended": true,
+      "shape": "quill_pen",
+      "material": "watercolor",
+      "motif": "feather",
+      "pointer_motion": "feather_flutter",
+      "stroke_ratio": 0.84,
+      "corner_roundness": 0.55
+    },
+    "ice_crystal": {
+      "name": "水晶冰棱",
+      "name_en": "Ice Crystal",
+      "description": "多面切割修长冰晶棱锥，锐利晶面高光与冰霜副棱，冰雪/冷系/优雅角色专属",
+      "description_en": "Multi-faceted elongated frost shard with prismatic ridges, bevel highlights, and twin crystal spurs.",
+      "category": "magic",
+      "recommended": true,
+      "shape": "ice_crystal",
+      "material": "crystal",
+      "motif": "snowflake",
+      "pointer_motion": "gem_glint",
+      "stroke_ratio": 0.78,
+      "corner_roundness": 0.1
+    },
+    "cat_paw": {
+      "name": "猫爪软糖",
+      "name_en": "Cat Paw Gummy",
+      "description": "圆润软糯的立体猫爪轮廓与粉色肉垫，前端方向尖清晰好点，萌宠与甜系人偶必试",
+      "description_en": "Plump gummy cat-paw silhouette with glossy jelly toe beans and an unmistakable directional tip.",
+      "category": "cute",
+      "recommended": true,
+      "shape": "cat_paw",
+      "material": "glossy",
+      "motif": "heart",
+      "pointer_motion": "none",
+      "stroke_ratio": 0.92,
+      "corner_roundness": 1.2
+    },
+    "ribbon_bow": {
+      "name": "蝴蝶结",
+      "name_en": "Ribbon Bow",
+      "description": "精致箭尖搭配立体丝绸蝴蝶结与垂落飘带，兼具萌系层次与干脆点击手感",
+      "description_en": "Crisp directional tip adorned with a sculpted double-loop silk bow and fluttering ribbon tails.",
+      "category": "cute",
+      "recommended": true,
+      "shape": "ribbon_bow",
+      "material": "glossy",
+      "motif": "bow",
+      "pointer_motion": "ribbon_sway",
+      "stroke_ratio": 0.88,
+      "corner_roundness": 0.85
+    },
+    "petal_elf": {
+      "name": "花瓣精灵",
+      "name_en": "Petal Elf",
+      "description": "层叠花瓣、嫩叶与卷曲藤芽组成的自然方向造型，清新森系与花仙角色百搭",
+      "description_en": "Layered botanical petals, leaf blade tip, and curling sprout — airy nature & fairy aesthetic.",
+      "category": "nature",
+      "recommended": false,
+      "shape": "petal_elf",
+      "material": "watercolor",
+      "motif": "sakura",
+      "pointer_motion": "particle_fade",
+      "stroke_ratio": 0.84,
+      "corner_roundness": 0.78
+    },
+    "knight_dagger": {
+      "name": "骑士短剑",
+      "name_en": "Knight Dagger",
+      "description": "凌厉剑尖、中脊剑身、华丽护手与镶嵌宝石剑柄，奇幻冒险与英气角色首选",
+      "description_en": "Forged short blade with split metallic fuller, sculpted crossguard, and jeweled pommel.",
+      "category": "fantasy",
+      "recommended": true,
+      "shape": "knight_dagger",
+      "material": "metallic",
+      "motif": "gem",
+      "pointer_motion": "sheen_sweep",
+      "stroke_ratio": 0.82,
+      "corner_roundness": 0.14
+    },
+    "crescent_star": {
+      "name": "新月星空",
+      "name_en": "Crescent Starlight",
+      "description": "流线箭尖衔接着弯月弧光与点点星尘，浪漫星空与夜魔女风格一目了然",
+      "description_en": "Sleek starlight pointer nestled inside a sculpted crescent moon arc with twinkling star dust.",
+      "category": "magic",
+      "recommended": true,
+      "shape": "crescent_star",
+      "material": "glossy",
+      "motif": "moon",
+      "pointer_motion": "sparkle",
+      "stroke_ratio": 0.84,
+      "corner_roundness": 0.55
+    },
+    "folding_fan": {
+      "name": "东方折扇",
+      "name_en": "Oriental Folding Fan",
+      "description": "传统折扇扇骨与扇面结合的东方方向造型，配金边流苏，小尺寸下依旧优雅辨识",
+      "description_en": "Pleated Eastern folding fan with bamboo ribs, gilded edge trim, and silk tassel.",
+      "category": "fantasy",
+      "recommended": true,
+      "shape": "folding_fan",
+      "material": "watercolor",
+      "motif": "cloud",
+      "pointer_motion": "sheen_sweep",
+      "stroke_ratio": 0.82,
+      "corner_roundness": 0.3
+    },
+    "mecha_drone": {
+      "name": "机械浮游",
+      "name_en": "Mecha Drone",
+      "description": "分段式机甲翼片与中央悬浮六边形能量核心，未来科幻与机械少女绝佳搭档",
+      "description_en": "Segmented sci-fi armor plates flanking a floating hexagonal energy core with tactical precision.",
+      "category": "tech",
+      "recommended": true,
+      "shape": "mecha_drone",
+      "material": "neon_glow",
+      "motif": "star_ring",
+      "pointer_motion": "energy_flow",
+      "stroke_ratio": 0.8,
+      "corner_roundness": 0.12
+    },
+    "ghost_flame": {
+      "name": "幽灵火焰",
+      "name_en": "Spirit Flame",
+      "description": "尖端牢牢锁定的流动幽火造型，双层发光火芯与摇曳火尾，灵异/鬼火/暗黑幻想独特气质",
+      "description_en": "Flowing dual-core ethereal spirit flame with locked directional tip and curling ember wisps.",
+      "category": "fantasy",
+      "recommended": false,
+      "shape": "ghost_flame",
+      "material": "neon_glow",
+      "motif": "flame",
+      "pointer_motion": "flame_flow",
+      "stroke_ratio": 0.84,
+      "corner_roundness": 0.7
+    },
+    "candy_cream": {
+      "name": "糖果奶油",
+      "name_en": "Candy Cream",
+      "description": "圆润糖果底托配滴落奶油波浪与彩色糖珠，甜美烘焙与日常治愈系风格",
+      "description_en": "Sweet confection cone draped in scalloped dripping cream icing, sugar pearl, and pastel sprinkles.",
+      "category": "cute",
+      "recommended": false,
+      "shape": "candy_cream",
+      "material": "glossy",
+      "motif": "bell",
+      "pointer_motion": "sparkle",
+      "stroke_ratio": 0.9,
+      "corner_roundness": 1.15
+    }
+  },
+  "categories": [
+    {
+      "id": "recommended",
+      "name": "推荐",
+      "name_en": "Featured"
+    },
+    {
+      "id": "cute",
+      "name": "可爱",
+      "name_en": "Cute"
+    },
+    {
+      "id": "magic",
+      "name": "魔法",
+      "name_en": "Magic"
+    },
+    {
+      "id": "nature",
+      "name": "自然",
+      "name_en": "Nature"
+    },
+    {
+      "id": "fantasy",
+      "name": "幻想",
+      "name_en": "Fantasy"
+    },
+    {
+      "id": "tech",
+      "name": "科技",
+      "name_en": "Tech"
+    },
+    {
+      "id": "minimal",
+      "name": "极简",
+      "name_en": "Minimal"
+    },
+    {
+      "id": "all",
+      "name": "全部",
+      "name_en": "All"
+    }
+  ],
+  "motifs": {
+    "none": {
+      "name": "无装饰",
+      "name_en": "None"
+    },
+    "star": {
+      "name": "星芒",
+      "name_en": "Star"
+    },
+    "wheat": {
+      "name": "稻穗",
+      "name_en": "Wheat"
+    },
+    "paw": {
+      "name": "猫爪",
+      "name_en": "Paw"
+    },
+    "petal": {
+      "name": "花瓣",
+      "name_en": "Petal"
+    },
+    "diamond": {
+      "name": "菱晶",
+      "name_en": "Diamond"
+    },
+    "dot": {
+      "name": "圆点",
+      "name_en": "Dot"
+    },
+    "moon": {
+      "name": "月亮",
+      "name_en": "Moon"
+    },
+    "snowflake": {
+      "name": "雪花",
+      "name_en": "Snowflake"
+    },
+    "butterfly": {
+      "name": "蝴蝶",
+      "name_en": "Butterfly"
+    },
+    "wings": {
+      "name": "翅膀",
+      "name_en": "Wings"
+    },
+    "feather": {
+      "name": "羽毛",
+      "name_en": "Feather"
+    },
+    "clover": {
+      "name": "四叶草",
+      "name_en": "Clover"
+    },
+    "heart": {
+      "name": "爱心",
+      "name_en": "Heart"
+    },
+    "bow": {
+      "name": "蝴蝶结",
+      "name_en": "Ribbon Bow"
+    },
+    "sakura": {
+      "name": "樱花",
+      "name_en": "Sakura"
+    },
+    "bell": {
+      "name": "铃铛",
+      "name_en": "Bell"
+    },
+    "crown": {
+      "name": "皇冠",
+      "name_en": "Crown"
+    },
+    "flame": {
+      "name": "火焰",
+      "name_en": "Flame"
+    },
+    "gem": {
+      "name": "宝石",
+      "name_en": "Gem"
+    },
+    "music_note": {
+      "name": "音符",
+      "name_en": "Music Note"
+    },
+    "cloud": {
+      "name": "云朵",
+      "name_en": "Cloud"
+    },
+    "star_ring": {
+      "name": "星环",
+      "name_en": "Star Ring"
+    }
+  },
+  "materials": {
+    "matte": {
+      "name": "雾面赛璐璐",
+      "name_en": "Matte Cel"
+    },
+    "glossy": {
+      "name": "糖果亮面",
+      "name_en": "Glossy Jelly"
+    },
+    "crystal": {
+      "name": "冰晶折射",
+      "name_en": "Crystal Prism"
+    },
+    "metallic": {
+      "name": "锻造金属",
+      "name_en": "Metallic"
+    },
+    "neon_glow": {
+      "name": "霓虹辉光",
+      "name_en": "Neon Glow"
+    },
+    "watercolor": {
+      "name": "水彩手绘",
+      "name_en": "Watercolor"
+    },
+    "pixel": {
+      "name": "像素颗粒",
+      "name_en": "Pixel Crisp"
+    }
+  },
+  "pointer_motions": {
+    "none": {
+      "name": "关闭指针动效",
+      "name_en": "Off"
+    },
+    "low": {
+      "name": "低动态模式",
+      "name_en": "Low motion"
+    },
+    "sparkle": {
+      "name": "星光闪烁",
+      "name_en": "Starlight twinkle"
+    },
+    "gem_glint": {
+      "name": "宝石反光",
+      "name_en": "Gem glint"
+    },
+    "sheen_sweep": {
+      "name": "光泽扫过",
+      "name_en": "Sheen sweep"
+    },
+    "feather_flutter": {
+      "name": "羽毛轻颤",
+      "name_en": "Feather flutter"
+    },
+    "ribbon_sway": {
+      "name": "丝带轻摆",
+      "name_en": "Ribbon sway"
+    },
+    "flame_flow": {
+      "name": "火焰流动",
+      "name_en": "Flame flow"
+    },
+    "energy_flow": {
+      "name": "能量流动",
+      "name_en": "Energy flow"
+    },
+    "magic_ring": {
+      "name": "魔法环旋转",
+      "name_en": "Magic ring"
+    },
+    "particle_fade": {
+      "name": "粒子消散",
+      "name_en": "Particle drift"
     }
   },
   "ratio_presets": {
@@ -79,31 +499,46 @@
       "label": "迷你指针 · 最大角色",
       "pointer_px_256": 48,
       "chibi_max_h_256": 228,
-      "chibi_anchor_256": [128, 248]
+      "chibi_anchor_256": [
+        128,
+        248
+      ]
     },
     "B": {
       "label": "小指针 · 更大角色",
       "pointer_px_256": 80,
       "chibi_max_h_256": 206,
-      "chibi_anchor_256": [146, 244]
+      "chibi_anchor_256": [
+        146,
+        244
+      ]
     },
     "C": {
       "label": "标准指针 · 大角色（推荐）",
       "pointer_px_256": 112,
       "chibi_max_h_256": 182,
-      "chibi_anchor_256": [164, 244]
+      "chibi_anchor_256": [
+        164,
+        244
+      ]
     },
     "D": {
       "label": "加大指针 · 中角色",
       "pointer_px_256": 136,
       "chibi_max_h_256": 154,
-      "chibi_anchor_256": [180, 248]
+      "chibi_anchor_256": [
+        180,
+        248
+      ]
     },
     "E": {
       "label": "特大指针 · 小角色",
       "pointer_px_256": 164,
       "chibi_max_h_256": 126,
-      "chibi_anchor_256": [196, 250]
+      "chibi_anchor_256": [
+        196,
+        250
+      ]
     }
   }
 }

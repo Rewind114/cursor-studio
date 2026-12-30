@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from PIL import Image
 
+from cursor_studio.core import rife
 from cursor_studio.config import require_strict_bool_true
 from cursor_studio.core.chroma_extractor import extract_single_sprite, extract_sprite_sheet
 from cursor_studio.core.materials import save_materials
@@ -282,8 +283,11 @@ class StudioService:
             "static_files": [p.name for p in stickers],
             "has_character_analysis": bool(m.character_analysis),
             "motion_options": MOTIONS,
+            "doll_library": self.doll_catalog(m),
             "particle_options": PARTICLES,
             "eye_options": EYE_STYLES,
+            "pose_tracks": [s["key"] for s in m.states if (pdir/"raw"/f"poses_{s['key']}.png").is_file()],
+            "rife_status": rife.status(),
             "motion_settings": {st["key"]: motion_settings(st) for st in m.states},
             "qa_reports": dict(m.qa_reports),
             "counts": {
@@ -328,14 +332,16 @@ class StudioService:
         m: ProjectManifest,
         st: Dict[str, Any],
     ) -> Dict[str, Any]:
-        """Resolve canonical 256px blink plan with (mtime_ns, size)-keyed caching so Web UI stays snappy."""
+        """Resolve canonical 256px unified RC15 eye plan with (mtime_ns, size)-keyed caching."""
         key = str(st["key"])
         sp_p = self._sticker_path(pdir, st)
         blink_p = pdir / "raw" / f"blink_{key}.png"
+        half_p = pdir / "raw" / f"halfblink_{key}.png"
         blink_on = bool(st.get("blink", False))
         raw_override = m.eye_overrides.get(key) or []
         sp_stat = sp_p.stat() if sp_p.is_file() else None
         bl_stat = blink_p.stat() if m.uses_blink_file(key) and blink_p.is_file() else None
+        hb_stat = half_p.stat() if half_p.is_file() else None
 
         cache_key = (
             str(pdir.resolve()),
@@ -343,6 +349,7 @@ class StudioService:
             blink_on, st.get("eye_style"), json.dumps(st.get("rig_points"), sort_keys=True),
             (sp_stat.st_mtime_ns, sp_stat.st_size) if sp_stat else None,
             (bl_stat.st_mtime_ns, bl_stat.st_size) if bl_stat else None,
+            (hb_stat.st_mtime_ns, hb_stat.st_size) if hb_stat else None,
             json.dumps(raw_override, sort_keys=True),
             json.dumps(m.palette.get("eye_hint_rgb"), sort_keys=True),
         )
@@ -361,21 +368,29 @@ class StudioService:
                 "partial_override": len(raw_override) == 1,
                 "blink_enabled": blink_on,
                 "blink_sprite_exists": bl_stat is not None,
+                "half_blink_exists": hb_stat is not None,
                 "blink_sprite_usable": False,
                 "blink_sprite_rejected": False,
                 "status": status,
                 "reason_code": self._eye_reason_code(status, False),
+                "message_zh": "尚未导入对应素材" if blink_on else "当前动作已设为保持原表情",
+                "message_en": "Static artwork not imported yet" if blink_on else "Set to keep original expression",
+                "open_state": "uncertain",
+                "degraded": False,
+                "tier": 4,
                 "will_blink": False,
             }
         else:
             im256 = _load_rgba(sp_p).resize((256, 256), Image.Resampling.LANCZOS)
             blink_im = _load_rgba(blink_p) if bl_stat is not None else None
+            half_im = _load_rgba(half_p) if hb_stat is not None else None
             plan = resolve_blink_plan(
                 im256,
                 state_spec=st,
                 palette=m.palette,
                 eye_override=raw_override,
                 blink_sprite=blink_im,
+                half_blink_sprite=half_im,
             )
             status = str(plan["status"])
             blink_rejected = bool(plan["blink_sprite_rejected"])
@@ -387,10 +402,16 @@ class StudioService:
                 "partial_override": bool(plan["partial_override"]),
                 "blink_enabled": blink_on,
                 "blink_sprite_exists": bl_stat is not None,
+                "half_blink_exists": hb_stat is not None,
                 "blink_sprite_usable": bool(plan["blink_sprite_usable"]),
                 "blink_sprite_rejected": blink_rejected,
                 "status": status,
-                "reason_code": self._eye_reason_code(status, blink_rejected),
+                "reason_code": str(plan.get("reason_code") or self._eye_reason_code(status, blink_rejected)),
+                "message_zh": str(plan.get("message_zh") or ""),
+                "message_en": str(plan.get("message_en") or ""),
+                "open_state": str(plan.get("open_state") or "open"),
+                "degraded": bool(plan.get("degraded", False)),
+                "tier": int(plan.get("tier", 4)),
                 "will_blink": bool(plan["will_blink"]),
             }
 
@@ -401,7 +422,7 @@ class StudioService:
         return out
 
     def get_state_eye_info(self, project_name: str, state_key: str) -> Dict[str, Any]:
-        """Return canonical 256px blink plan (shared with renderer!) for Web eye annotator."""
+        """Return canonical 256px unified RC15 eye plan for Web eye studio & annotator."""
         pdir = self.project_dir(project_name)
         m = ProjectManifest.load(pdir)
         target = next((st for st in m.states if st["key"] == state_key or str(st["id"]) == str(state_key)), None)
@@ -419,15 +440,21 @@ class StudioService:
             "partial_override": res["partial_override"],
             "blink_enabled": res["blink_enabled"],
             "blink_sprite_exists": res["blink_sprite_exists"],
+            "half_blink_exists": res["half_blink_exists"],
             "blink_sprite_usable": res["blink_sprite_usable"],
             "blink_sprite_rejected": res["blink_sprite_rejected"],
             "status": res["status"],
             "reason_code": res["reason_code"],
+            "message_zh": res["message_zh"],
+            "message_en": res["message_en"],
+            "open_state": res["open_state"],
+            "degraded": res["degraded"],
+            "tier": res["tier"],
             "will_blink": res["will_blink"],
         }
 
     def get_all_states_eye_summary(self, project_name: str) -> Dict[str, Any]:
-        """Return a 17-state eye readiness overview using the EXACT renderer `resolve_blink_plan`."""
+        """Return a 17-state eye readiness overview using the EXACT unified RC15 renderer."""
         pdir = self.project_dir(project_name)
         m = ProjectManifest.load(pdir)
         items: List[Dict[str, Any]] = []
@@ -454,12 +481,18 @@ class StudioService:
                 "has_override": res["valid_override_count"] >= 2,
                 "partial_override": res["partial_override"],
                 "has_blink_sprite": res["blink_sprite_exists"],
+                "has_half_blink": res["half_blink_exists"],
                 "blink_sprite_usable": res["blink_sprite_usable"],
                 "blink_sprite_rejected": res["blink_sprite_rejected"],
                 "auto_detected": len(res["auto_eyes_256"]) >= 2,
                 "will_blink": res["will_blink"],
                 "status": res["status"],
                 "reason_code": res["reason_code"],
+                "message_zh": res["message_zh"],
+                "message_en": res["message_en"],
+                "open_state": res["open_state"],
+                "degraded": res["degraded"],
+                "tier": res["tier"],
             })
         return {
             "project_name": m.project_name,
@@ -468,6 +501,254 @@ class StudioService:
             "missing_blink_states": missing_blink,
             "states": items,
         }
+
+    # ------------------------------------------------------------------
+    # RC15 Task C: External AI Assisted Eye Keyframe Workflow
+    # ------------------------------------------------------------------
+    def get_eye_keyframe_card(self, project_name: str, state_key: str, template: str = "closed") -> Dict[str, Any]:
+        from cursor_studio.core.eyes import build_eye_keyframe_prompt
+        pdir = self.project_dir(project_name)
+        m = ProjectManifest.load(pdir)
+        st = next((s for s in m.states if s["key"] == state_key or str(s["id"]) == str(state_key)), None)
+        if not st:
+            raise ValueError(f"Unknown state: {state_key}")
+        key = str(st["key"])
+        card = build_eye_keyframe_prompt(m, key, template=template)
+        card["closed_exists"] = bool(m.uses_blink_file(key) and (pdir / "raw" / f"blink_{key}.png").is_file())
+        card["half_exists"] = (pdir / "raw" / f"halfblink_{key}.png").is_file()
+        card["sticker_url"] = f"stickers_static/{st['id']:02d}_{key}.png"
+        return card
+
+    def export_eye_keyframe_pack(
+        self,
+        project_name: str,
+        state_keys: Optional[List[str]] = None,
+        template: str = "closed",
+        language: str = "zh",
+    ) -> Tuple[str, bytes]:
+        from cursor_studio.core.eyes import build_eye_keyframe_pack_zip
+        pdir = self.project_dir(project_name)
+        m = ProjectManifest.load(pdir)
+        keys = state_keys if state_keys else [str(s["key"]) for s in m.states]
+        zbytes = build_eye_keyframe_pack_zip(pdir, m, keys, template=template, language=language)
+        suffix = keys[0] if len(keys) == 1 else f"batch_{len(keys)}"
+        return f"{m.ascii_name}_eye_keyframe_{suffix}.zip", zbytes
+
+    def import_eye_keyframe(
+        self,
+        project_name: str,
+        state_key: str,
+        image_path: Path,
+        kind: str = "closed",
+    ) -> Dict[str, Any]:
+        """Validate, align, and fuse ONLY local eye delta from an external AI closed/half-closed image."""
+        import base64 as _b64
+        from io import BytesIO as _BytesIO
+        from cursor_studio.core.eyes import validate_and_fuse_eye_keyframe
+
+        if kind not in ("closed", "half"):
+            raise ValueError("Eye keyframe kind must be 'closed' or 'half'.")
+        with self._project_lock(project_name):
+            pdir = self.project_dir(project_name)
+            m = ProjectManifest.load(pdir)
+            st = next((s for s in m.states if s["key"] == state_key or str(s["id"]) == str(state_key)), None)
+            if not st:
+                raise ValueError(f"Unknown state: {state_key}")
+            key = str(st["key"])
+            sp_p = self._sticker_path(pdir, st)
+            if not sp_p.is_file():
+                raise FileNotFoundError(f"Static sprite missing for state {key}")
+            validate_image_file(image_path)
+            orig = _load_rgba(sp_p)
+            cand = _load_rgba(image_path)
+            res = validate_and_fuse_eye_keyframe(
+                orig,
+                cand,
+                eye_hint_rgb=(m.palette or {}).get("eye_hint_rgb"),
+                eye_override=(m.eye_overrides or {}).get(key),
+            )
+            payload = res.to_public_dict()
+            payload["state_key"] = key
+            payload["kind"] = kind
+            if not res.valid or res.fused_image is None:
+                return payload
+
+            raw_dir = pdir / "raw"
+            raw_dir.mkdir(parents=True, exist_ok=True)
+            dst_name = f"blink_{key}.png" if kind == "closed" else f"halfblink_{key}.png"
+            dst_path = raw_dir / dst_name
+            res.fused_image.save(dst_path, "PNG")
+            # Ensure Normal key uses blink file even on non-classic layouts
+            if key == "Normal" and m.sheet_layout and "all17" not in m.raw_sheets and "sheet3" not in m.raw_sheets:
+                m.raw_sheets.setdefault("eye_kf", f"raw/{dst_name}")
+            self._invalidate_downstream(pdir, m, scope="animation", state_key=key, reason=f"imported eye keyframe ({kind})")
+            m.record_event("import_eye_keyframe", f"{key}:{kind} iou={res.iou:.3f}")
+            m.save(pdir)
+            with self._eye_cache_lock:
+                self._eye_plan_cache.clear()
+
+            # Return before/after preview images for immediate visual inspection
+            ob = _BytesIO()
+            orig.resize((256, 256), Image.Resampling.LANCZOS).save(ob, "PNG", compress_level=2)
+            fb = _BytesIO()
+            res.fused_image.resize((256, 256), Image.Resampling.LANCZOS).save(fb, "PNG", compress_level=2)
+            payload["before_b64"] = _b64.b64encode(ob.getvalue()).decode("ascii")
+            payload["after_b64"] = _b64.b64encode(fb.getvalue()).decode("ascii")
+            payload["saved_rel"] = f"raw/{dst_name}"
+            return payload
+
+    def delete_eye_keyframe(self, project_name: str, state_key: str, kind: str = "closed") -> Dict[str, Any]:
+        if kind not in ("closed", "half"):
+            raise ValueError("Eye keyframe kind must be 'closed' or 'half'.")
+        with self._project_lock(project_name):
+            pdir = self.project_dir(project_name)
+            m = ProjectManifest.load(pdir)
+            st = next((s for s in m.states if s["key"] == state_key or str(s["id"]) == str(state_key)), None)
+            if not st:
+                raise ValueError(f"Unknown state: {state_key}")
+            key = str(st["key"])
+            dst = pdir / "raw" / (f"blink_{key}.png" if kind == "closed" else f"halfblink_{key}.png")
+            removed = False
+            if dst.is_file():
+                dst.unlink()
+                removed = True
+                self._invalidate_downstream(pdir, m, scope="animation", state_key=key, reason=f"removed eye keyframe ({kind})")
+                m.record_event("delete_eye_keyframe", f"{key}:{kind}")
+                m.save(pdir)
+                with self._eye_cache_lock:
+                    self._eye_plan_cache.clear()
+            return {"state_key": key, "kind": kind, "removed": removed}
+
+    # ------------------------------------------------------------------
+    # RC16 Task G, I & F: Motion Keyframes, Pointer Matcher & 51-Recipe Recommender
+    # ------------------------------------------------------------------
+    def get_motion_keyframe_card(
+        self, project_name: str, state_key: str, kf_type: str = "pose_peak", language: str = "zh"
+    ) -> Dict[str, Any]:
+        from cursor_studio.core.eyes import MOTION_KEYFRAME_LABELS, MOTION_KEYFRAME_TYPES, build_motion_keyframe_prompt
+        pdir = self.project_dir(project_name)
+        m = ProjectManifest.load(pdir)
+        st = next((s for s in m.states if s["key"] == state_key or str(s["id"]) == str(state_key)), None)
+        if not st:
+            raise ValueError(f"Unknown state: {state_key}")
+        key = str(st["key"])
+        card = build_motion_keyframe_prompt(m, key, kf_type=kf_type, language=language)
+        raw_dir = pdir / "raw"
+        card["existing_types"] = [kt for kt in MOTION_KEYFRAME_TYPES if (raw_dir / f"motionkf_{key}_{kt}.png").is_file()]
+        card["types_meta"] = [
+            {"id": kt, "label_zh": MOTION_KEYFRAME_LABELS[kt][0], "label_en": MOTION_KEYFRAME_LABELS[kt][1]}
+            for kt in MOTION_KEYFRAME_TYPES
+        ]
+        card["sticker_url"] = f"stickers_static/{st['id']:02d}_{key}.png"
+        return card
+
+    def export_motion_keyframe_pack(
+        self, project_name: str, state_key: str, kf_type: str = "pose_peak", language: str = "zh"
+    ) -> Tuple[str, bytes]:
+        from cursor_studio.core.eyes import build_motion_keyframe_pack_zip
+        pdir = self.project_dir(project_name)
+        m = ProjectManifest.load(pdir)
+        zbytes = build_motion_keyframe_pack_zip(pdir, m, state_key, kf_type=kf_type, language=language)
+        return f"{m.ascii_name}_motion_kf_{state_key}_{kf_type}.zip", zbytes
+
+    def import_motion_keyframe(
+        self, project_name: str, state_key: str, image_path: Path, kf_type: str = "pose_peak"
+    ) -> Dict[str, Any]:
+        import base64 as _b64
+        from io import BytesIO as _BytesIO
+        from cursor_studio.core.eyes import MOTION_KEYFRAME_TYPES, validate_and_fuse_motion_keyframe
+
+        if kf_type not in MOTION_KEYFRAME_TYPES:
+            raise ValueError(f"Invalid motion keyframe type: {kf_type}")
+        with self._project_lock(project_name):
+            pdir = self.project_dir(project_name)
+            m = ProjectManifest.load(pdir)
+            st = next((s for s in m.states if s["key"] == state_key or str(s["id"]) == str(state_key)), None)
+            if not st:
+                raise ValueError(f"Unknown state: {state_key}")
+            key = str(st["key"])
+            sp_p = self._sticker_path(pdir, st)
+            if not sp_p.is_file():
+                raise FileNotFoundError(f"Static sprite missing for state {key}")
+            validate_image_file(image_path)
+            orig = _load_rgba(sp_p)
+            cand = _load_rgba(image_path)
+            res = validate_and_fuse_motion_keyframe(
+                orig, cand, kf_type=kf_type,
+                eye_hint_rgb=(m.palette or {}).get("eye_hint_rgb"),
+                eye_override=(m.eye_overrides or {}).get(key),
+            )
+            payload = res.to_public_dict()
+            payload["state_key"] = key
+            if not res.valid or res.fused_image is None:
+                return payload
+            raw_dir = pdir / "raw"
+            raw_dir.mkdir(parents=True, exist_ok=True)
+            dst_name = f"motionkf_{key}_{kf_type}.png"
+            res.fused_image.save(raw_dir / dst_name, "PNG")
+            self._invalidate_downstream(pdir, m, scope="animation", state_key=key, reason=f"imported motion keyframe ({kf_type})")
+            m.record_event("import_motion_keyframe", f"{key}:{kf_type} iou={res.iou:.3f}")
+            m.save(pdir)
+            ob, fb = _BytesIO(), _BytesIO()
+            orig.resize((256, 256), Image.Resampling.LANCZOS).save(ob, "PNG", compress_level=2)
+            res.fused_image.resize((256, 256), Image.Resampling.LANCZOS).save(fb, "PNG", compress_level=2)
+            payload["before_b64"] = _b64.b64encode(ob.getvalue()).decode("ascii")
+            payload["after_b64"] = _b64.b64encode(fb.getvalue()).decode("ascii")
+            payload["saved_rel"] = f"raw/{dst_name}"
+            return payload
+
+    def delete_motion_keyframe(self, project_name: str, state_key: str, kf_type: str = "pose_peak") -> Dict[str, Any]:
+        from cursor_studio.core.eyes import MOTION_KEYFRAME_TYPES
+        if kf_type not in MOTION_KEYFRAME_TYPES:
+            raise ValueError(f"Invalid motion keyframe type: {kf_type}")
+        with self._project_lock(project_name):
+            pdir = self.project_dir(project_name)
+            m = ProjectManifest.load(pdir)
+            st = next((s for s in m.states if s["key"] == state_key or str(s["id"]) == str(state_key)), None)
+            if not st:
+                raise ValueError(f"Unknown state: {state_key}")
+            key = str(st["key"])
+            dst = pdir / "raw" / f"motionkf_{key}_{kf_type}.png"
+            removed = False
+            if dst.is_file():
+                dst.unlink()
+                removed = True
+                self._invalidate_downstream(pdir, m, scope="animation", state_key=key, reason=f"removed motion keyframe ({kf_type})")
+                m.record_event("delete_motion_keyframe", f"{key}:{kf_type}")
+                m.save(pdir)
+            return {"state_key": key, "kf_type": kf_type, "removed": removed}
+
+    def get_pointer_recommendations(self, project_name: str) -> Dict[str, Any]:
+        from cursor_studio.core.pointers import recommend_pointer_themes_for_character
+        pdir = self.project_dir(project_name)
+        m = ProjectManifest.load(pdir)
+        sp_p = pdir / "stickers_static" / "01_Normal.png"
+        if not sp_p.is_file() and m.source_image:
+            sp_p = pdir / m.source_image
+        if not sp_p.is_file():
+            raise FileNotFoundError("No character image available yet for pointer theme recommendation.")
+        im = _load_rgba(sp_p)
+        return recommend_pointer_themes_for_character(
+            im,
+            character_notes=m.character_notes or "",
+            character_analysis=m.character_analysis or {},
+            palette_hint=m.palette or {},
+        )
+
+    def get_performance_recommendations(self, project_name: str, state_key: Optional[str] = None) -> Dict[str, Any]:
+        from cursor_studio.core.performance_director import get_performance_catalog_meta, recommend_state_performance
+        pdir = self.project_dir(project_name)
+        m = ProjectManifest.load(pdir)
+        targets = [s for s in m.states if not state_key or s["key"] == state_key]
+        recs: Dict[str, Any] = {}
+        for st in targets:
+            key = str(st["key"])
+            sp_p = self._sticker_path(pdir, st)
+            im = _load_rgba(sp_p) if sp_p.is_file() else None
+            recs[key] = recommend_state_performance(
+                im, st, palette=m.palette, eye_override=(m.eye_overrides or {}).get(key)
+            )
+        return {"recommendations": recs, "catalog": get_performance_catalog_meta()}
 
     def build_stickers_zip_bytes(
         self,
@@ -501,6 +782,57 @@ class StudioService:
         summary["path"] = str(dst)
         return summary
 
+    @staticmethod
+    def _validate_pointer_config(raw: Any) -> Dict[str, Any]:
+        if raw is None or raw == {}:
+            return {}
+        if not isinstance(raw, dict):
+            raise ValueError("pointer_config must be a JSON object.")
+        from cursor_studio.core.pointers import VALID_MATERIALS, VALID_POINTER_MOTIONS, VALID_POINTER_STYLES
+        out: Dict[str, Any] = {}
+        if raw.get("shape"):
+            sh = str(raw["shape"]).strip()
+            allowed_shapes = set(VALID_POINTER_STYLES) | {
+                "classic_chibi", "classic_flat", "classic_tech", "classic_pixel",
+                "classic_pastel", "classic_ink", "classic_neon", "classic_crystal",
+            }
+            if sh not in allowed_shapes:
+                raise ValueError(f"Unsupported pointer shape: {sh}")
+            out["shape"] = sh
+        if raw.get("material"):
+            mat = str(raw["material"]).strip()
+            if mat not in VALID_MATERIALS:
+                raise ValueError(f"Unsupported pointer material: {mat}")
+            out["material"] = mat
+        if raw.get("pointer_motion"):
+            pm = str(raw["pointer_motion"]).strip()
+            if pm not in VALID_POINTER_MOTIONS:
+                raise ValueError(f"Unsupported pointer_motion: {pm}")
+            out["pointer_motion"] = pm
+        return out
+
+    @staticmethod
+    def _render_project_pointer(
+        m: ProjectManifest,
+        key: str,
+        *,
+        spinner_angle_deg: float = 15.0,
+        out_size: int = 256,
+        animated_frame: bool = False,
+    ) -> Tuple[Image.Image, Tuple[float, float]]:
+        cfg = m.pointer_config or None
+        want_motion = bool(animated_frame and ((cfg or {}).get("pointer_motion") not in (None, "", "none")))
+        return render_pointer_icon(
+            key,
+            m.palette,
+            style_name=m.pointer_style,
+            motif=m.motif,
+            spinner_angle_deg=spinner_angle_deg,
+            out_size=out_size,
+            pointer_config=cfg,
+            enable_motion=want_motion,
+        )
+
     def render_hotspot_preview_png(
         self,
         project_name: str,
@@ -517,7 +849,7 @@ class StudioService:
         if not target:
             raise ValueError(f"Unknown state: {state_key}")
         key = str(target["key"])
-        ptr_im, ptr_hs = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif, out_size=256)
+        ptr_im, ptr_hs = self._render_project_pointer(m, key, out_size=256)
         sp_p = self._sticker_path(pdir, target)
         if sp_p.is_file():
             sp_im = _load_rgba(sp_p)
@@ -780,6 +1112,9 @@ class StudioService:
                         if field_name in ("fps", "n_frames", "transparent_stickers"):
                             anim_only_changed = True
 
+            if "pointer_config" in updates:
+                m.pointer_config = self._validate_pointer_config(updates["pointer_config"])
+
             if "palette" in updates and isinstance(updates["palette"], dict):
                 for k, value in updates["palette"].items():
                     # Browser color inputs always serialize #RRGGBB in lowercase.
@@ -813,6 +1148,18 @@ class StudioService:
                     raise ValueError("Unknown animation state")
                 for key, patch in changes.items():
                     settings = checked_motion(states[key], patch)
+                    if settings["motion_mode"] == "doll":
+                        from cursor_studio.core.doll_motion import LIBRARY
+                        if settings["motion_preset"] not in LIBRARY:
+                            raise ValueError("Select a doll action")
+                    if settings["motion_mode"] == "poses":
+                        if settings["pose_engine"] in ("rife", "rife18", "rife19", "rife20") and rife.status() != "ready":
+                            raise ValueError("RIFE unavailable. Select standard interpolation.")
+                        if not (pdir/"raw"/f"poses_{key}.png").is_file():
+                            raise ValueError("Import key poses for this state first.")
+                        with Image.open(pdir/"raw"/f"poses_{key}.png") as sheet:
+                            if sheet.width//512 > m.n_frames:
+                                raise ValueError("Choose a longer loop for the supplied poses.")
                     before = render_settings(states[key])
                     states[key].update(settings)
                     if render_settings(states[key]) != before:
@@ -864,6 +1211,11 @@ class StudioService:
             elif anim_only_changed:
                 self._invalidate_downstream(pdir, m, scope="animation", state_key=anim_state_key, reason="animation parameters updated")
 
+            for item in m.states:
+                if item.get("motion_mode") == "poses":
+                    with Image.open(pdir/"raw"/f"poses_{item['key']}.png") as sheet:
+                        if sheet.width//512 > m.n_frames:
+                            raise ValueError("Choose a longer loop for the supplied poses.")
             m.record_event("update_plan", ", ".join(sorted(updates.keys())))
             m.save(pdir)
             self._write_design_plan_md(pdir, m)
@@ -1037,7 +1389,7 @@ class StudioService:
             for idx, sp in enumerate(sprites[:2]):
                 key = pilot_keys[idx]
                 sp.save(pdir / "pilot" / f"pilot_{key}.png", "PNG")
-                ptr_im, ptr_hs = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif, out_size=256)
+                ptr_im, ptr_hs = self._render_project_pointer(m, key, out_size=256)
                 comp, _ = compose_cursor_frame(ptr_im, ptr_hs, sp, preset_letter="C", canvas_size=256)
                 composed_pairs.append((f"#{(1, 4)[idx]:02d} {key}", comp))
 
@@ -1401,6 +1753,38 @@ class StudioService:
             m.save(pdir)
             return {"qa_report": qa, "rework_card": rework_card}
 
+    def import_poses(self, project_name, key, paths, replace=False, *, grid=False):
+        from cursor_studio.core.keyposes import pack, pack_sheet
+        from tempfile import NamedTemporaryFile
+        with self._project_lock(project_name):
+            pdir = self.project_dir(project_name)
+            m = ProjectManifest.load(pdir)
+            self._require_valid_gate(m, pdir, "static_approved", "import_poses")
+            st = next((s for s in m.states if s["key"] == key), None)
+            if not st or st.get("motion_locked"):
+                raise ValueError("Unknown or locked state")
+            out = pdir/"raw"/f"poses_{key}.png"
+            if out.exists() and replace is not True:
+                raise ValueError("Confirm replacing the existing key poses.")
+            sheet = pack_sheet(paths[0]) if grid else pack(paths)
+            count = sheet.width//512
+            if st.get("motion_mode") == "poses" and count > m.n_frames:
+                raise ValueError("Increase the saved frame count before replacing these poses.")
+            out.parent.mkdir(exist_ok=True)
+            with NamedTemporaryFile(dir=out.parent, delete=False) as tmp:
+                pending = Path(tmp.name)
+            try:
+                sheet.save(pending, "PNG")
+                pending.replace(out)
+            finally:
+                pending.unlink(missing_ok=True)
+            if st.get("motion_mode") == "poses":
+                self._invalidate_downstream(pdir, m, scope="animation", state_key=key,
+                                            reason="key poses replaced")
+            m.record_event("import_poses", f"{key} ({count})")
+            m.save(pdir)
+            return {"state": key, "count": count}
+
     def import_bframe_state(self, project_name: str, state_ref: str, image_path: Path) -> Dict[str, Any]:
         """Validate & import an enhanced action B-frame for a specific state into `raw/bframe_<key>.png`."""
         with self._project_lock(project_name):
@@ -1630,7 +2014,7 @@ class StudioService:
                 sprites[key] = sp_im
 
                 cur_hash = sha256_dict({
-                    **pointer_revision(key, m.pointer_style, st.get("layout")),
+                    **pointer_revision(key, m.pointer_style, st.get("layout"), m.pointer_config),
                     "sprite": sha256_file(sp_p),
                     "style": m.pointer_style,
                     "motif": m.motif,
@@ -1639,7 +2023,7 @@ class StudioService:
                 comp_p = comp_dir / f"{key}.png"
                 css_p = css_dir / f"{key}.png"
 
-                ptr_im, ptr_hs = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif, out_size=256)
+                ptr_im, ptr_hs = self._render_project_pointer(m, key, out_size=256)
                 if not force and m.static_hashes.get(key) == cur_hash and comp_p.is_file() and css_p.is_file():
                     comp_im = _load_rgba(comp_p)
                     _, hs_256 = compose_cursor_frame(ptr_im, ptr_hs, sp_im, preset_letter="C", canvas_size=256, layout=st.get("layout"))
@@ -1667,7 +2051,9 @@ class StudioService:
                         and "animated" not in m.stale_artifacts
                         and m.artifact_versions.get("animated_built") == m.compute_animated_revision(pdir)
                         and not (rendered and m.stage_index() > STAGES.index("static_ready")))
-            write_interactive_preview_html(pdir / "preview.html", m.display_title, m.states, hotspots_64, has_animated=has_anim, accent=m.palette.get("accent"), n_frames=m.n_frames, fps=m.fps)
+            from cursor_studio.services.gallery import track_length
+            steps = track_length(pdir, m.states, m.n_frames) if has_anim else m.n_frames
+            write_interactive_preview_html(pdir / "preview.html", m.display_title, m.states, hotspots_64, has_animated=has_anim, accent=m.palette.get("accent"), n_frames=steps, fps=m.fps)
 
             srev = m.compute_static_revision(pdir)
             m.artifact_versions["static_built"] = srev
@@ -1707,23 +2093,69 @@ class StudioService:
         return pdir / "previews" / "anim_frames_c" / key
 
     def _character_loop(self, pdir, m, st, size):
-        """Identical character rig for a temporary preview, GIFs, ANI and Mousecape."""
+        """Identical unified character + RC15 eye rig for preview, GIFs, ANI and Mousecape."""
+        from cursor_studio.core.eyes import load_project_eye_keyframes
         key = st["key"]
-        # A 24-frame approval preview is also the source for Windows packaging.
-        # Cached frames are read-only within the service. Limit retained memory per instance.
         signature = (size, self._state_package_fingerprint(pdir, m, st, "animated", "C"))
         with self._preview_lock:
             if signature in self._loop_cache:
                 return self._loop_cache[signature]
         base = _load_rgba(self._sticker_path(pdir, st)).resize((size, size), Image.Resampling.LANCZOS)
         action = pdir / "raw" / f"bframe_{key}.png"
-        blink = pdir / "raw" / f"blink_{key}.png"
-        frames = animate_sprite_frames(
-            base, st, m.palette, n_frames=m.n_frames, eye_override=m.eye_overrides.get(key),
-            b_frame_sprite=_load_rgba(action) if st.get("use_bframe", True) and action.is_file() else None,
-            blink_sprite=_load_rgba(blink) if m.uses_blink_file(key) and blink.is_file() else None,
-        )
-        result = frames, base.getbbox()
+        eye_kfs = load_project_eye_keyframes(pdir, m, key)
+        if st.get("motion_mode") == "doll":
+            from cursor_studio.core.doll_motion import generate_frames as doll_generate_frames
+            from cursor_studio.core.live2d_animator import render_particles
+            original = _load_rgba(self._sticker_path(pdir, st))
+            frames = doll_generate_frames(
+                original,
+                st,
+                m.palette,
+                n_frames=m.n_frames,
+                fps=m.fps,
+                out_size=size,
+                eye_override=m.eye_overrides.get(key),
+                blink_sprite=eye_kfs["closed"],
+                half_blink_sprite=eye_kfs["half"],
+                seq_eye_sprites=eye_kfs["sequence"] or None,
+            )
+            anchor = base.getbbox()
+            effect = st.get("layout", {}).get("effect", 100)
+            if st.get("particle", "none") != "none" and effect:
+                for i, frame in enumerate(frames):
+                    extra = render_particles(st["particle"], size, anchor, (i % m.n_frames) / m.n_frames, m.palette, [])
+                    if effect < 100:
+                        extra.putalpha(extra.getchannel("A").point(lambda v: v * effect / 100))
+                    frames[i] = Image.alpha_composite(frame, extra)
+        elif st.get("motion_mode") == "poses":
+            from cursor_studio.core.keyposes import unpack, interpolate
+            poses = unpack(_load_rgba(pdir / "raw" / f"poses_{key}.png"), size)
+            if st.get("pose_engine") in ("rife", "rife18", "rife19", "rife20"):
+                from cursor_studio.core import contact_motion, layered
+                engine = {"rife": rife, "rife18": contact_motion, "rife19": layered, "rife20": layered}[st["pose_engine"]]
+                cycles = max(1, min(96//m.n_frames, round(4.8*m.fps/m.n_frames)))
+                frames = engine.render(poses, m.n_frames*cycles, m.fps, st)
+            else:
+                frames = interpolate(poses, m.n_frames)
+            boxes = [pose.getbbox() for pose in poses if pose.getbbox()]
+            if len(boxes) != len(poses):
+                raise ValueError("Empty pose")
+            anchor = tuple(op(col) for op, col in zip((min, min, max, max), zip(*boxes)))
+        else:
+            frames = animate_sprite_frames(
+                base,
+                st,
+                m.palette,
+                n_frames=m.n_frames,
+                fps=m.fps,
+                eye_override=m.eye_overrides.get(key),
+                b_frame_sprite=_load_rgba(action) if st.get("use_bframe", True) and action.is_file() else None,
+                blink_sprite=eye_kfs["closed"],
+                half_blink_sprite=eye_kfs["half"],
+                seq_eye_sprites=eye_kfs["sequence"] or None,
+            )
+            anchor = base.getbbox()
+        result = frames, anchor
         if size == 256:
             byte_count = size * size * 4 * len(frames)
             limit = 112 * 1024**2
@@ -1736,7 +2168,42 @@ class StudioService:
                     self._loop_bytes += byte_count
         return result
 
-    def rig_info(self, project_name, key):
+    @staticmethod
+    def doll_catalog(manifest):
+        from cursor_studio.core.doll_motion import LIBRARY, suggest
+        return {"items": {k: list(v[1:3]) for k,v in LIBRARY.items()},
+                "suggested": {s["key"]: suggest(s) for s in manifest.states}}
+
+    def preview_doll(self, project_name, key, changes):
+        """Return editable keys only from a confirmed sticker, never the reference."""
+        from cursor_studio.core.doll_motion import generate
+        from io import BytesIO
+        import base64
+        with self._project_lock(project_name):
+            directory = self.project_dir(project_name)
+            m = ProjectManifest.load(directory)
+            self._require_valid_gate(m, directory, "static_approved", "preview_doll")
+            st = next((s for s in m.states if s["key"] == key), None)
+            if not st:
+                raise ValueError("Unknown state")
+            draft = {**st, **checked_motion(st, changes)}
+            frames = generate(_load_rgba(self._sticker_path(directory, st)), draft, m.palette,
+                              m.eye_overrides.get(key))
+            result = []
+            for frame in frames:
+                data = BytesIO()
+                frame.save(data, "PNG", compress_level=2)
+                result.append(base64.b64encode(data.getvalue()).decode("ascii"))
+            import zipfile
+            bundle = BytesIO()
+            with zipfile.ZipFile(bundle,"w") as archive:
+                for i, data in enumerate(result,1):
+                    archive.writestr(f"{i:02d}.png", base64.b64decode(data))
+            return {"state": key, "frames": result,
+                    "zip": base64.b64encode(bundle.getvalue()).decode("ascii"),
+                    "revision": m.compute_static_revision(directory)}
+
+    def rig_info(self, project_name, key, *, export=None):
         from cursor_studio.core.rig import analyze
         from io import BytesIO
         import base64
@@ -1750,13 +2217,24 @@ class StudioService:
             sprite = _load_rgba(self._sticker_path(directory, state)).resize((256,256), Image.Resampling.LANCZOS)
             eyes = manifest.eye_overrides.get(key) or detect_eyes_universal(sprite, manifest.palette.get("eye_hint_rgb"))
             info = analyze(sprite, eyes)
+            from cursor_studio.core.doll_parts import DollParts
+            if export is not None:
+                self._require_valid_gate(manifest, directory, "static_approved", "export regions")
+                parts = DollParts(sprite, eyes, checked_motion(state, export))
+                original = _load_rgba(self._sticker_path(directory, state))
+                if max(original.size) > 1024:
+                    original.thumbnail((1024,1024), Image.Resampling.LANCZOS)
+                return parts.archive(original)
+            overlay = BytesIO()
+            DollParts(sprite, eyes, motion_settings(state)).overlay(sprite).save(overlay, "PNG")
             stream = BytesIO()
             sprite.save(stream, "PNG")
-            return {"points": info["points"], "confidence": info["confidence"], "bounds": info["bounds"],
+            return {"layers": base64.b64encode(overlay.getvalue()).decode("ascii"),
+                    "points": info["points"], "confidence": info["confidence"], "bounds": info["bounds"],
                     "image": base64.b64encode(stream.getvalue()).decode("ascii")}
 
     def recommend_settings(self, project_name, mode, drafts):
-        if mode not in ("auto","natural","lively","expressive","quiet","reduce","eyes","reset") or not isinstance(drafts,dict):
+        if mode not in ("dolls","smart","auto","natural","lively","expressive","quiet","reduce","eyes","reset") or not isinstance(drafts,dict):
             raise ValueError("Unknown motion mode or draft")
         with self._project_lock(project_name):
             directory = self.project_dir(project_name)
@@ -1769,12 +2247,47 @@ class StudioService:
                 if st.get("motion_locked"):
                     result[key] = motion_settings(st)
                     continue
-                if mode == "auto":
+                if mode in ("dolls", "smart", "auto"):
                     from cursor_studio.core.rig import analyze
+                    from cursor_studio.core.eyes import get_cached_eye_rig, recommend_state_eye_expression
                     sprite = _load_rgba(self._sticker_path(directory, st)).resize((256, 256), Image.Resampling.LANCZOS)
-                    eyes = manifest.eye_overrides.get(key) or detect_eyes_universal(sprite, manifest.palette.get("eye_hint_rgb"))
+                    eye_rig = get_cached_eye_rig(
+                        sprite,
+                        eye_hint_rgb=manifest.palette.get("eye_hint_rgb"),
+                        eye_override=manifest.eye_overrides.get(key),
+                        rig_points=st.get("rig_points"),
+                        build_layers=False,
+                    )
+                    eyes = eye_rig.eye_tuples() if eye_rig.can_animate else (
+                        manifest.eye_overrides.get(key) or detect_eyes_universal(sprite, manifest.palette.get("eye_hint_rgb"))
+                    )
                     info = analyze(sprite, eyes)
-                    delta = recommend_motion({**st, "bounds": info["bounds"], "confidence": info["confidence"]}, mode)
+                    delta = recommend_motion({**st, "bounds": info["bounds"], "confidence": info["confidence"]}, "auto")
+                    smart_eye = recommend_state_eye_expression(st, rig=eye_rig)
+                    if mode == "dolls":
+                        from cursor_studio.core.doll_motion import suggest
+                        from cursor_studio.core.performance_director import recommend_state_performance
+                        pick = recommend_state_performance(sprite, st, palette=manifest.palette,
+                                                           eye_override=manifest.eye_overrides.get(key))
+                        delta.update(
+                            performance_recipe=pick["recipe_id"],
+                            motion_mode="doll",
+                            motion_preset=suggest(st),
+                            follow_through=True,
+                            eye_style=smart_eye["eye_style"] if smart_eye["eye_style"] != "original" else "auto",
+                            blink=bool(smart_eye["blink"]),
+                            particle="none",
+                            use_bframe=False,
+                        )
+                    elif mode == "smart":
+                        from cursor_studio.core.performance import recommend
+                        delta = recommend(st, sprite, info, delta)
+                        if not smart_eye["blink"]:
+                            delta["blink"] = False
+                    else:
+                        delta["blink"] = bool(smart_eye["blink"])
+                        if smart_eye["eye_style"] != "original":
+                            delta["eye_style"] = smart_eye["eye_style"]
                     box = sprite.getbbox()
                     if box and (box[2]-box[0]) < .63*(box[3]-box[1]):
                         delta["motion_strength"] = min(65, delta.get("motion_strength", 100))
@@ -1786,7 +2299,7 @@ class StudioService:
                 result[key] = checked_motion(st, delta)
             return result
 
-    def preview_motion(self, project_name: str, key: str, changes: dict, *, atlas=False):
+    def preview_motion(self, project_name: str, key: str, changes: dict, *, atlas=False, timing=None):
         """Return a transparent APNG in memory without saving edits or approving anything."""
         from io import BytesIO
 
@@ -1797,6 +2310,11 @@ class StudioService:
             st = next((s for s in m.states if s["key"] == key), None)
             if not st:
                 raise ValueError("Unknown animation state")
+            if timing is not None:
+                if not isinstance(timing, dict) or any(type(timing.get(k)) is not int for k in ("n_frames", "fps")):
+                    raise ValueError("Invalid loop duration")
+                m.n_frames, m.fps = timing["n_frames"], timing["fps"]
+                _validate_project_params(n_frames=m.n_frames, fps=m.fps)
             draft = {**st, **checked_motion(st, changes)}
             signature = (project_name, atlas, self._state_package_fingerprint(pdir, m, draft, "animated", "C"))
             with self._preview_lock:
@@ -1804,11 +2322,11 @@ class StudioService:
                     return self._preview_cache[signature]
             frames, anchor = self._character_loop(pdir, m, draft, 256)
             output = []
+            ptr_has_anim = bool(pointer_moves(st) or (m.pointer_config or {}).get("pointer_motion") not in (None, "", "none"))
             for i, frame in enumerate(frames):
-                angle = 15 + i * 360 / len(frames) if pointer_moves(st) else 15
-                if i == 0 or pointer_moves(st):
-                    pointer, hs = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif,
-                                                      spinner_angle_deg=angle, out_size=256)
+                angle = (15.0 + (i % m.n_frames) * (360.0 / m.n_frames)) % 360.0 if ptr_has_anim else 15.0
+                if i == 0 or ptr_has_anim:
+                    pointer, hs = self._render_project_pointer(m, key, spinner_angle_deg=angle, out_size=256, animated_frame=ptr_has_anim)
                 comp, _ = compose_cursor_frame(pointer, hs, frame, anchor_box=anchor, layout=st.get("layout"))
                 output.append(comp)
             buf = BytesIO()
@@ -1888,13 +2406,29 @@ class StudioService:
                 }
                 if m.uses_blink_file(key) and blink_p.is_file():
                     hash_payload["blink_sprite"] = sha256_file(blink_p)
+                half_p = pdir / "raw" / f"halfblink_{key}.png"
+                if half_p.is_file():
+                    hash_payload["half_blink_sprite"] = sha256_file(half_p)
+                sq_files = sorted((pdir / "raw").glob(f"eyeseq_{key}_*.png")) if (pdir / "raw").is_dir() else []
+                if sq_files:
+                    hash_payload["seq_eye_sprites"] = [sha256_file(sf) for sf in sq_files[:8]]
                 hash_payload["animation_engine"] = ANIMATION_ENGINE_VERSION
                 hash_payload["layout"] = st.get("layout")
                 hash_payload["settings"] = render_settings(st)
                 hash_payload["animated_pointer"] = bool(st.get("animated_pointer"))
+                if st.get("motion_mode") == "poses":
+                    hash_payload["poses"] = sha256_file(pdir/"raw"/f"poses_{key}.png")
                 cur_hash = sha256_dict(hash_payload)
 
                 fdir = self._anim_cache_dir(pdir, key)
+                combo = pdir / "previews/tracks" / f"{key}-combo.png"
+                cached_steps = 0
+                if not force and combo.is_file():
+                    try:
+                        with Image.open(combo) as strip:
+                            cached_steps = strip.height // strip.width
+                    except OSError:
+                        pass
                 st_gif = pdir / "stickers_animated" / f"{st['id']:02d}_{key}.gif"
                 pv_gif = gifs_dir / f"{key}.gif"
 
@@ -1906,10 +2440,12 @@ class StudioService:
                             for kind in (["combo","character","pointer"] if pointer_moves(st) else ["combo","character"]))
                     and (not pointer_moves(st) or (pdir / "previews/pointer" / f"{key}.apng.png").is_file())
                     and m.gif_matches(key, st_gif)
-                    and len(list(fdir.glob("f_*.png"))) == m.n_frames
+                    and cached_steps > 0 and cached_steps % m.n_frames == 0
+                    and len(list(fdir.glob("f_*.png"))) == cached_steps
+                    and all((fdir / f"f_{i:02d}.png").is_file() for i in range(cached_steps))
                 ):
-                    frames_c = [_load_rgba(fdir / f"f_{i:02d}.png") for i in range(m.n_frames)]
-                    ptr0, hs0 = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif, out_size=256)
+                    frames_c = [_load_rgba(fdir / f"f_{i:02d}.png") for i in range(cached_steps)]
+                    ptr0, hs0 = self._render_project_pointer(m, key, out_size=256)
                     sp0 = _load_rgba(sp_p)
                     _, hs_256 = compose_cursor_frame(ptr0, hs0, sp0, preset_letter="C", canvas_size=256, layout=st.get("layout"))
                     cached.append(key)
@@ -1918,6 +2454,7 @@ class StudioService:
                     save_animated_gif(chibi_frames, st_gif, size=200, fps=m.fps, transparent=bool(m.transparent_stickers))
 
                     is_spin = pointer_moves(st)
+                    ptr_has_anim = bool(is_spin or (m.pointer_config or {}).get("pointer_motion") not in (None, "", "none"))
                     pointer_loop = []
                     frames_c = []
                     hs_256 = (16.0, 16.0)
@@ -1926,9 +2463,9 @@ class StudioService:
                     for old_fr in fdir.glob("f_*.png"):
                         old_fr.unlink(missing_ok=True)
                     for i, ch_fr in enumerate(chibi_frames):
-                        ang = (15.0 + i * (360.0 / m.n_frames)) % 360.0 if is_spin else 15.0
-                        if i == 0 or is_spin:
-                            ptr_im, ptr_hs = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif, spinner_angle_deg=ang, out_size=256)
+                        ang = (15.0 + (i % m.n_frames) * (360.0 / m.n_frames)) % 360.0 if ptr_has_anim else 15.0
+                        if i == 0 or ptr_has_anim:
+                            ptr_im, ptr_hs = self._render_project_pointer(m, key, spinner_angle_deg=ang, out_size=256, animated_frame=ptr_has_anim)
                         if is_spin:
                             pointer_loop.append(compose_pointer_only_frame(ptr_im, ptr_hs, key)[0])
                         comp, hs_256 = compose_cursor_frame(ptr_im, ptr_hs, ch_fr, preset_letter="C", canvas_size=256, anchor_box=anchor, layout=st.get("layout"))
@@ -1960,7 +2497,7 @@ class StudioService:
                     qa_frame_dir=pdir / "previews",
                 )
 
-            write_interactive_preview_html(pdir / "preview.html", m.display_title, m.states, hotspots_64, has_animated=True, accent=m.palette.get("accent"), n_frames=m.n_frames, fps=m.fps)
+            write_interactive_preview_html(pdir / "preview.html", m.display_title, m.states, hotspots_64, has_animated=True, accent=m.palette.get("accent"), n_frames=max(map(len, anim_c_map.values())), fps=m.fps)
 
             arev = m.compute_animated_revision(pdir)
             m.artifact_versions["animated_built"] = arev
@@ -2015,7 +2552,7 @@ class StudioService:
         payload: Dict[str, Any] = {
             "sprite": sha256_file(sp_p),
             "bframe": sha256_file(b_p) if b_p.is_file() else "",
-            **pointer_revision(key, m.pointer_style, st.get("layout")),
+            **pointer_revision(key, m.pointer_style, st.get("layout"), m.pointer_config),
             "mode": mode,
             "preset": preset,
             "style": m.pointer_style,
@@ -2031,6 +2568,8 @@ class StudioService:
         if mode == "animated" and m.uses_blink_file(key) and blink_p.is_file():
             payload["blink_sprite"] = sha256_file(blink_p)
         if mode == "animated":
+            if st.get("motion_mode") == "poses":
+                payload["poses"] = sha256_file(pdir/"raw"/f"poses_{key}.png")
             payload["animation_engine"] = ANIMATION_ENGINE_VERSION
             payload["settings"] = render_settings(st)
             payload["animated_pointer"] = bool(st.get("animated_pointer"))
@@ -2133,14 +2672,15 @@ class StudioService:
                             st_i, ck, fp_i = item
                             key_i = str(st_i["key"])
                             is_spin = pointer_moves(st_i)
-                            n_out = m.n_frames if (mode_norm == "animated" or is_spin) else 1
+                            ptr_has_anim = bool(is_spin or (mode_norm == "animated" and (m.pointer_config or {}).get("pointer_motion") not in (None, "", "none")))
                             ch_list = chibi_256_cache[key_i]
+                            n_out = len(ch_list) if mode_norm == "animated" else (m.n_frames if is_spin else 1)
                             frames_256: List[Image.Image] = []
                             hs_256 = (16.0, 16.0)
                             for i in range(n_out):
-                                ang = (15.0 + i * (360.0 / m.n_frames)) % 360.0 if is_spin else 15.0
-                                if i == 0 or is_spin:
-                                    ptr_im, ptr_hs = render_pointer_icon(key_i, m.palette, style_name=m.pointer_style, motif=m.motif, spinner_angle_deg=ang, out_size=256)
+                                ang = (15.0 + (i % m.n_frames) * (360.0 / m.n_frames)) % 360.0 if ptr_has_anim else 15.0
+                                if i == 0 or ptr_has_anim:
+                                    ptr_im, ptr_hs = self._render_project_pointer(m, key_i, spinner_angle_deg=ang, out_size=256, animated_frame=ptr_has_anim)
                                 comp, hs_256 = compose_cursor_frame(ptr_im, ptr_hs, ch_list[i % len(ch_list)], preset_letter=letter, canvas_size=256, anchor_box=anchors.get((key_i, 256)), layout=st_i.get("layout"))
                                 frames_256.append(comp)
                             return str(st_i["file"]), encode_ani_from_frames(frames_256, hs_256, fps=m.fps), ck, fp_i
@@ -2193,19 +2733,20 @@ class StudioService:
                         _check_cancel(cancel_event)
                         key = str(st["key"])
                         ck = f"win:ptr_only:{key}"
-                        fp = sha256_dict({"version": POINTER_VERSION, "style": m.pointer_style, "motif": m.motif, "palette": m.palette, "fps": m.fps, "n_frames": m.n_frames, "key": key})
+                        fp = sha256_dict({"version": POINTER_VERSION, "style": m.pointer_style, "motif": m.motif, "pointer_config": m.pointer_config, "palette": m.palette, "fps": m.fps, "n_frames": m.n_frames, "key": key})
                         ani_p = ptr_dir / str(st["file"])
                         if not force and m.package_hashes.get(ck) == fp and m.output_matches(pdir, ani_p):
                             cached_items.append(ck)
                         else:
                             is_spin = pointer_moves(st)
-                            n_out = m.n_frames if is_spin else 1
+                            ptr_has_anim = bool(is_spin or (m.pointer_config or {}).get("pointer_motion") not in (None, "", "none"))
+                            n_out = m.n_frames if ptr_has_anim else 1
                             frames_256 = []
                             hs_256 = (16.0, 16.0)
                             for i in range(n_out):
-                                ang = (15.0 + i * (360.0 / m.n_frames)) % 360.0 if is_spin else 15.0
-                                if i == 0 or is_spin:
-                                    ptr_im, ptr_hs = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif, spinner_angle_deg=ang, out_size=256)
+                                ang = (15.0 + (i % m.n_frames) * (360.0 / m.n_frames)) % 360.0 if ptr_has_anim else 15.0
+                                if i == 0 or ptr_has_anim:
+                                    ptr_im, ptr_hs = self._render_project_pointer(m, key, spinner_angle_deg=ang, out_size=256, animated_frame=ptr_has_anim)
                                 comp, hs_256 = compose_pointer_only_frame(ptr_im, ptr_hs, key, canvas_size=256)
                                 frames_256.append(comp)
                             _atomic_write_bytes(ani_p, encode_ani_from_frames(frames_256, hs_256, fps=m.fps))
@@ -2299,14 +2840,15 @@ class StudioService:
                                 continue
                             key = str(st["key"])
                             is_spin = pointer_moves(st)
-                            n_out = m.n_frames if (mode_norm == "animated" or is_spin) else 1
+                            ptr_has_anim = bool(is_spin or (mode_norm == "animated" and (m.pointer_config or {}).get("pointer_motion") not in (None, "", "none")))
                             ch_list = get_chibi_frames(st, 320)
+                            n_out = len(ch_list) if mode_norm == "animated" else (m.n_frames if is_spin else 1)
                             frames_320 = []
                             hs_320 = (20.0, 20.0)
                             for i in range(n_out):
-                                ang = (15.0 + i * (360.0 / m.n_frames)) % 360.0 if is_spin else 15.0
-                                if i == 0 or is_spin:
-                                    ptr_im, ptr_hs = render_pointer_icon(key, m.palette, style_name=m.pointer_style, motif=m.motif, spinner_angle_deg=ang, out_size=256)
+                                ang = (15.0 + (i % m.n_frames) * (360.0 / m.n_frames)) % 360.0 if ptr_has_anim else 15.0
+                                if i == 0 or ptr_has_anim:
+                                    ptr_im, ptr_hs = self._render_project_pointer(m, key, spinner_angle_deg=ang, out_size=256, animated_frame=ptr_has_anim)
                                 comp, hs_320 = compose_cursor_frame(ptr_im, ptr_hs, ch_list[i % len(ch_list)], preset_letter=letter, canvas_size=320, anchor_box=anchors.get((key, 320)), layout=st.get("layout"))
                                 frames_320.append(comp)
                             rendered_320[key] = (frames_320, hs_320)
@@ -2441,8 +2983,16 @@ class StudioService:
         overwrite: Any = False,
         progress_cb: ProgressCb = None,
         cancel_event: Optional[threading.Event] = None,
+        portrait_eyes=None,
     ) -> Dict[str, Any]:
         """Start an offline project. No human decision is inferred from creation."""
+        if portrait_eyes is not None:
+            from cursor_studio.core.portrait import validate_pair
+            portrait_eyes = validate_pair(portrait_eyes, (512,512))
+            validate_image_file(Path(image_path))
+            with Image.open(image_path) as im:
+                if im.size != (512,512) or im.mode != "RGBA":
+                    raise ValueError("Expected the prepared transparent portrait.")
         with self._project_lock(project_name):
             _check_cancel(cancel_event)
             if progress_cb:
@@ -2454,6 +3004,7 @@ class StudioService:
             )
             pdir = self.project_dir(project_name)
             m = ProjectManifest.load(pdir)
+            m.portrait_eyes = portrait_eyes or []
             m.quick_options = {
                 "presets": list(presets), "platforms": list(platforms),
                 "mode": "animated" if animated else "static",
@@ -2498,8 +3049,14 @@ class StudioService:
                     return {**out, **result, "awaiting_approval": "pilot_approved"}
                 if m.stage == "planned" or missing:
                     outline = hex_to_rgba(str(m.palette.get("outline", "#1D2038")))[:3]
-                    base = extract_single_sprite(pdir / m.source_image, target_size=512, outline_rgb=outline)
-                    variants = synthesize_17_quick_variants(base, m.states, m.palette)
+                    mapped = {}
+                    if m.portrait_eyes:
+                        base = _load_rgba(pdir / m.source_image)
+                        variants = synthesize_17_quick_variants(
+                            base, m.states, m.palette, portrait_eyes=m.portrait_eyes, mapped_eyes=mapped)
+                    else:
+                        base = extract_single_sprite(pdir / m.source_image, target_size=512, outline_rgb=outline)
+                        variants = synthesize_17_quick_variants(base, m.states, m.palette)
                     _check_cancel(cancel_event)
                     if m.stage == "planned":
                         result = self._preview_offline_pilot(project_name, variants)
@@ -2507,6 +3064,10 @@ class StudioService:
                     # Preserve completed states and manual repairs on resume.
                     for st in missing:
                         variants[st["key"]].save(self._sticker_path(pdir, st), "PNG")
+                        if st["key"] in mapped:
+                            m.eye_overrides.setdefault(st["key"], mapped[st["key"]])
+                    if mapped:
+                        m.save(pdir)
                 result = self.build_static(project_name, progress_cb=progress_cb, cancel_event=cancel_event)
                 return {**out, **result, "awaiting_approval": "static_approved"}
 

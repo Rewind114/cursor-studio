@@ -154,6 +154,7 @@ def synthesize_17_quick_variants(
     base_sprite: Image.Image,
     states: List[Dict[str, object]],
     palette: Dict[str, object],
+    *, portrait_eyes=None, mapped_eyes=None,
 ) -> Dict[str, Image.Image]:
     """
     Create 17 charming, distinct sticker poses from ONE single transparent sprite (0 AI cost!)
@@ -190,6 +191,7 @@ def synthesize_17_quick_variants(
             im = im.rotate(rot, resample=Image.Resampling.BICUBIC, expand=True)
         canvas = Image.new("RGBA", (S, S), (0, 0, 0, 0))
         # Fit nicely back onto SxS preserving baseline
+        rw, rh = im.size
         scale_back = min((S * 0.94) / max(1, im.width), (S * 0.94) / max(1, im.height), 1.0)
         fw, fh = max(1, int(round(im.width * scale_back))), max(1, int(round(im.height * scale_back)))
         if (fw, fh) != im.size:
@@ -197,6 +199,19 @@ def synthesize_17_quick_variants(
         ox = (S - fw) // 2
         oy = int(S * 0.96) - fh
         canvas.alpha_composite(im, (ox, max(0, oy)))
+
+        if portrait_eyes and mapped_eyes is not None:
+            # Follow the same stretch, expanded rotation and baseline as the artwork.
+            angle = math.radians(rot)
+            c, s = math.cos(angle), math.sin(angle)
+            points = []
+            for ex, ey in portrait_eyes:
+                dx, dy = (ex-.5)*nw, (ey-.5)*nh
+                x = ox + (.5+(c*dx+s*dy)/rw)*fw
+                y = max(0,oy) + (.5+(c*dy-s*dx)/rh)*fh
+                points.append([round(256*x/S, 3),round(256*y/S, 3)])
+            distance = math.dist(*points)
+            mapped_eyes[key] = [pt+[round(distance*.18,2),round(distance*.14,2)] for pt in points]
 
         if badge:
             draw = ImageDraw.Draw(canvas)

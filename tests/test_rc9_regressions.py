@@ -73,7 +73,7 @@ def test_pointer_tools_are_distinct_animated_and_registered(key):
             assert anchor == click
             motion.add(icon.tobytes())
         assert len(motion) >= 2, style
-    assert len(firsts) == len(styles) == 8
+    assert len(firsts) == len(styles) == 20
 
 
 def test_green_cleanup_is_optional_and_bounded():

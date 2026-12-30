@@ -1,5 +1,17 @@
 # Cursor Studio 五步制作指南
 
+## RC11 参考图检查
+
+选择图片后稍等片刻。图片只交给本机工作台检查。上传失败时可以重试，或换一张像素更高的图片。
+
+- 背景复杂或人物较小，先查看「人物特写」。快做模式只在特征较明确时自动选择特写。点击「保留原图」随时切回。手动创作默认沿用原图。
+- 发现眼位偏差，点开「校正眼位」，按任意顺序点两只眼睛的中心。多个角色时请只点同一个人的双眼。点「重新识别」放弃本次手动标记。
+- 创建作品时使用当前选中的图像。选择特写会把透明头像存为这份作品的参考图，请保留自己的原始文件。快做模式会在生成各动作时同步换算双眼位置，已有人工调整优先。手动模式使用新画的动作图时仍需逐张检查眼位。
+- 局部颜色、明暗和轮廓只能估计头像边界。背光、半透明发丝、眯眼、强透视、动物和多人场景都可能判断错误。需要完整身体或复杂道具时，建议直接使用透明底成品素材。
+
+已有项目不会自动重裁。若想重新处理旧图片，请另建作品。
+
+
 [English quick start](../README.md#make-your-first-theme) · [升级与备份 / Upgrades and backups](#upgrade) · [故障排查](TROUBLESHOOTING.md)
 
 第一次做，建议先点示例，或者用一张透明背景的正面角色图。工作台默认在本机处理图片，无需 API Key。用 Python 安装的用户运行 `python -m cursor_studio ui`。Windows 便携版双击 `CursorStudio.exe`。
@@ -72,7 +84,9 @@ python -m cursor_studio static-build my_cursor
 
 ## 调整动画与点击位置
 
-**先试一个状态**　确认静态版后进入「动画」。点缩略图，切换「当前试播」「静态原图」和「调整前」。暂停并逐帧查看眼睛和道具。可选自然、活泼、夸张、安静或自定义。画面左右按观看者方向区分。闭眼、单眼遮挡或识别不准时先关闭眨眼，或手动标记一对眼睛。
+**先试一个状态**　确认静态版后进入「动画」。点缩略图，切换「当前试播」「静态原图」和「调整前」，可开启 `0.25×` 慢放与「🔍 放大脸部」逐帧检查眼睑闭合、刘海遮挡和道具。系统会在静态坐标先完成眼部动画再叠加身体运动，原画已闭眼、单眼眨眼或被遮挡时自动保留原表情。对于特别难画的复杂眼部，可点击 **「✨ 让眨眼更自然」** 复制局部编辑提示词或下载眼部遮罩包，将外部 AI 生成的闭眼/半闭眼图导入并局部融合（保留原画刘海与身体像素不变）。
+
+**可视化指针样式库（RC15）**　在「设计」页点击「更换样式」，可按分类浏览 20 套风格（含 12 款全新独立轮廓造型），切换浅/深底色、32–128px 尺寸与当前角色组合效果；展开高级自定义可组合 23 种纹样、7 种材质与热点锁定微动效。
 
 **调整人物动作**　展开同名面板，放大后可平移画布。拖动眼睛、脸部中心、颈部、双肩、身体中心、双手和固定支点，方向键可微调选中的点。位置来自对轮廓和眼位的估计，异形角色需要核对。
 
@@ -82,6 +96,27 @@ python -m cursor_studio static-build my_cursor
 - 保存并生成后再切换作品。单独调整动作时，已确认的静态效果可以保留。想让人物完全静止，选「身体不动」，关闭眨眼、第二张动作图和装饰。后台工作和忙碌的进度环仍可旋转。
 
 **指针布局**　打开「调整指针与角色布局」，拖动角色或使用九宫格，在 C 档查看位置。可改大小、间距和装饰强度，再应用到当前状态或全部 17 态。请重新生成并确认静态预览，动画装饰以重建后的动画为准。A 档指针最小，E 档指针最大。逐一核对箭尖、笔尖、文本和精确选择中心。
+
+## 首页成品展览
+
+展卡直接播放原版动效。可以点「暂停动效」，浏览器开启减少动态效果时默认静止。选择「调整单图」再点「播放原版」可以看选中的动作，调整参数会回到静态编辑预览。
+
+选择展卡上的 Windows 或 macOS 即可下载原版动态指针。下载不会自动安装。点击「调整单图」，选择一个指针，再调整人物大小、指针大小、间距，或替换人物图。切换到另一张图会清空当前调整。点击「保存为副本并继续制作」后，17 张素材都会进入新作品，按提示确认设计、试做、静态和动画即可。副本按当前版本渲染，旧版指针的画法可能略有不同。
+
+Windows 便携版会合并程序旁的 `showcase` 和当前作品目录中的 `.showcase`，相同标识的展品优先显示本地版本。两处均无展品时栏目自动隐藏。常规制作、打包不会自动上架。展品由维护者在本机明确添加，作品目录需要和启动工作台时的 `--projects-dir` 一致。
+
+便携版没有可用的 RIFE 模型时，新副本保留关键帧并采用标准补间。重新制作的节奏和过渡可能变化。需要保留原版动效时，请直接下载成品。
+
+构建便携版时，给 `scripts/build_portable.py` 重复传入 `--showcase projects/.showcase/my_theme` 即可指定多套展品。只选择已确认可分发的成品。打包会保留动作素材、设计描述、预览和下载文件，用第一张成品人物图作为副本参考，省去原始参考图、试绘图、日志和备份。
+
+在源码根目录、已安装本项目的 Python 环境里，运行下面的命令。将 `path/to/finished` 换成含 `project.json` 的原成品目录，`my_theme` 换成未使用的小写英文标识。
+
+```sh
+python scripts/add_showcase.py path/to/finished projects my_theme
+python -m cursor_studio --projects-dir projects ui
+```
+
+维护脚本会检查原作品的确认记录、17 张静态素材和 C 档动态包的校验值。缺少的平台不会出现下载按钮。工作台只提供该展品的预览图和原版下载包。展品目录另含制作副本所需的本地参考图和素材，请勿把该目录加入公开仓库。移出对应子目录并刷新首页即可下架，已保存的副本可继续使用。
 
 ## 分享离线展板
 
@@ -94,7 +129,7 @@ python -m cursor_studio static-build my_cursor
 
 1. 退出旧版，保留原版程序和完整作品目录。便携版默认使用 `%LOCALAPPDATA%\CursorStudio\projects`。源码版默认是仓库根目录下的 `projects/`，wheel 默认在启动目录下查找。自定义位置请继续使用同一 `--projects-dir`。
 2. 把新版解压到新目录。在副本上检查原图、17 张静态素材、旧眼位和配色。命令行可用 `python -m cursor_studio --projects-dir ./project-copies ui` 打开单独的副本目录。
-3. RC10 更新了指针和动画。按页面提示从最早失效的步骤开始，重新生成、查看并确认。通常先检查静态预览，然后是动画。重新打包并运行 `python -m cursor_studio verify my_cursor`。若使用自定义目录，在 `verify` 前也加上相同的 `--projects-dir` 参数。
+3. RC15 升级了分层眼部动画引擎（`v6`）与模块化指针渲染器（`v4`）。从 RC14 或更早版本升级后，旧项目的动画确认记录会自动标记为待复核（不会删除已有素材或静态成果）；请先在副本上重新生成、查看并确认动画，再重新打包并运行 `python -m cursor_studio verify my_cursor`。若使用自定义目录，在 `verify` 前也加上相同的 `--projects-dir` 参数。
 4. 「我的作品」支持复制、备份与导入。备份 ZIP 包含原图、可用的静态图和动作参考、手工眼位、动作标记与布局。它不含旧确认记录、生成的主题或完整历史。导入时选一个新名称，从设计开始复核。请私下保管备份，分享效果用展板。
 
 **English** — Quit the old workbench. Keep a complete copy of the old program and project folders. Open a copied workspace with `python -m cursor_studio --projects-dir ./project-copies ui`. Check the original artwork, palette, poses and manual eye marks. Rebuild and approve any outdated stills, then review the new animation and repackage. Use the same workspace option with `verify`. A **My projects** backup contains private source art and editing settings. Import it under a new name and review the design again. Keep your original folder for history and previous builds.

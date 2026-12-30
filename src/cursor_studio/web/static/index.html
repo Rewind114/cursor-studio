@@ -167,6 +167,14 @@
   <script src="/static/animation-editor.js"></script>
   <link rel="stylesheet" href="/static/library.css" />
   <script src="/static/library.js" defer></script>
+  <script src="/static/showcase.js" defer></script>
+  <link rel="stylesheet" href="/static/showcase.css">
+  <script src="/static/portrait.js"></script>
+  <link rel="stylesheet" href="/static/portrait.css" />
+  <link rel="stylesheet" href="/static/pointer-picker.css" />
+  <script src="/static/pointer-picker.js"></script>
+  <link rel="stylesheet" href="/static/eye-studio.css" />
+  <script src="/static/eye-studio.js"></script>
 </head>
 <body>
   <header>
@@ -176,7 +184,7 @@
     </div>
     <div class="hdr-actions">
       <button class="btn working-only" onclick="goHome()" data-i18n="new">新建作品</button>
-      <button type="button" class="header-action" id="open-library" aria-haspopup="dialog">我的作品</button>
+      <button type="button" class="header-action" id="open-library" aria-expanded="false">我的作品</button>
       <button type="button" class="header-action" id="toggle-theme" aria-label="深色模式" aria-pressed="false">
         <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M21 14a9.3 9.3 0 0 1-11-11 9.3 9.3 0 1 0 11 11Z"/></svg>
       </button>
@@ -211,7 +219,7 @@
         <h2 class="hero"><span data-i18n="hero">把喜欢的图片</span><br/><span data-i18n="hero.second">变成</span><em><span data-i18n="hero.highlight">专属指针</span>
           <svg viewBox="0 0 180 14" aria-hidden="true" preserveAspectRatio="none"><path d="M4 11Q72 -1 176 7Q127 6 25 13" fill="#ffbe59" stroke="#ffbe59" stroke-linecap="round" stroke-width="3"/></svg></em></h2>
         <h2 class="create-heading" data-i18n="create.heading">准备开始</h2>
-        <p class="subtitle" data-i18n="subtitle">一张图，做出 17 种鼠标指针和配套表情包。</p>
+        <p class="subtitle" data-i18n="subtitle">用参考图确定角色，让绘图 AI 画出 17 个不同动作的 Q 版人偶。确认静态套组后，再给人偶加动效。</p>
         <button type="button" class="dropzone" id="dz-source" onclick="document.getElementById('new-image').click()">
           <img id="dz-source-thumb" class="hidden" alt="" />
           <span class="pick-action"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9.5" r="1.5"/><path d="m3 17 4-4 4 3 5-6 5 5"/></svg><strong id="dz-source-label" data-i18n="s0.dz_label">选择图片</strong></span>
@@ -224,16 +232,35 @@
           <label class="field"><span data-i18n="name">作品名</span>
             <input type="text" id="new-name" data-i18n-placeholder="s0.name_ph" autocomplete="off"/>
           </label>
-          <details class="more" id="project-settings">
-            <summary data-i18n="project-settings">制作方式与更多选项</summary>
             <label class="field"><span data-i18n="method">制作方式</span>
             <select id="method" onchange="chooseMethod()">
-              <option value="quick" data-i18n="single">单图自动制作</option>
-              <option value="manual" data-i18n="custom">自己导入素材 / 使用 AI</option>
+              <option value="manual" data-i18n="custom">自绘或用 AI</option>
+              <option value="quick" data-i18n="single">单图快做</option>
             </select>
           </label>
           <p class="muted" id="method-tip" hidden data-i18n="tip">先确认两张试做图，再导入三张拼图或 17 张独立素材。</p>
 
+          <section id="ref-card" hidden>
+            <img id="ref-preview" alt="" hidden>
+            <div class="ref-copy">
+              <strong id="ref-notice" role="status"></strong>
+              <div id="ref-select" hidden>
+                <button type="button" id="ref-original"></button>
+                <button type="button" id="ref-focus"></button>
+                <button type="button" id="ref-full"></button>
+              </div>
+              <div id="ref-hint"></div>
+            </div>
+            <details id="ref-panel">
+              <summary id="ref-adjust"></summary>
+              <div id="ref-manual"></div>
+              <div id="ref-map"><img id="ref-photo" alt=""><span id="ref-dots"></span></div>
+            </details>
+            <div id="ref-actions"><button type="button" id="ref-cancel" hidden></button>
+              <button type="button" id="ref-reset" hidden></button></div>
+          </section>
+          <details class="more" id="project-settings">
+            <summary data-i18n="project-settings">制作方式与更多选项</summary>
                 <input type="text" id="new-title" data-i18n-placeholder="s0.title_ph" placeholder="显示标题（可选）" style="flex:1;" />
               <div class="row" style="margin-bottom:8px;">
                 <label class="muted" data-i18n="s0.style_label">指针风:</label>
@@ -246,8 +273,21 @@
                   <option value="ink_brush" data-i18n="new-style.5">国风墨韵</option>
                   <option value="neon_cyber" data-i18n="new-style.6">霓虹电光</option>
                   <option value="crystal_gem" data-i18n="new-style.7">晶钻魔法</option>
+                  <option value="star_wand" data-i18n="new-style.8">星辉魔杖</option>
+                  <option value="quill_pen" data-i18n="new-style.9">羽毛笔</option>
+                  <option value="ice_crystal" data-i18n="new-style.10">水晶冰棱</option>
+                  <option value="cat_paw" data-i18n="new-style.11">猫爪软糖</option>
+                  <option value="ribbon_bow" data-i18n="new-style.12">蝴蝶结</option>
+                  <option value="petal_elf" data-i18n="new-style.13">花瓣精灵</option>
+                  <option value="knight_dagger" data-i18n="new-style.14">骑士短剑</option>
+                  <option value="crescent_star" data-i18n="new-style.15">新月星空</option>
+                  <option value="folding_fan" data-i18n="new-style.16">东方折扇</option>
+                  <option value="mecha_drone" data-i18n="new-style.17">机械浮游</option>
+                  <option value="ghost_flame" data-i18n="new-style.18">幽灵火焰</option>
+                  <option value="candy_cream" data-i18n="new-style.19">糖果奶油</option>
                 </select>
                 <span class="new-style-mini"><img id="new-style-preview-img" src="/api/style-preview?style=chibi_bold&motif=star&size=64" alt="" /></span>
+                <button type="button" class="btn btn-sm" id="btn-browse-new-pointers" onclick="PointerGallery.open('new')" data-i18n="pp.browse">🎨 浏览 20 款样式</button>
                 <label class="muted" data-i18n="s0.motif_label">纹样:</label>
                 <select id="new-motif" onchange="updateNewStylePreview()">
                   <option value="star" data-i18n="new-motif.0">星芒</option>
@@ -301,11 +341,45 @@
         </div>
       </aside>
     </main>
+    <section id="showcase" hidden aria-labelledby="showcase-title">
+      <div class="row exhibit-heading">
+        <h2 id="showcase-title"></h2>
+        <div class="row">
+          <span id="showcase-note" class="muted"></span>
+          <button class="btn btn-sm" type="button" id="showcase-play" hidden></button>
+        </div>
+      </div>
+      <div id="exhibits"></div>
+      <div id="exhibit-edit" hidden>
+        <div class="row exhibit-heading">
+          <button type="button" class="btn btn-sm" id="exhibit-back"></button>
+          <strong id="exhibit-name"></strong>
+        </div>
+        <div id="exhibit-states" role="group"></div>
+        <div class="exhibit-layout">
+          <div class="motion-stage"><img id="exhibit-preview" width="256" height="256" alt=""></div>
+          <div>
+            <div class="row exhibit-heading">
+              <h3 id="exhibit-selected"></h3>
+              <button class="btn btn-sm" type="button" id="exhibit-play" hidden></button>
+            </div>
+            <div id="exhibit-sliders"></div>
+            <div class="row">
+              <input id="exhibit-file" type="file" hidden accept="image/png,image/jpeg,image/webp">
+              <button type="button" class="btn btn-sm" id="exhibit-replace"></button>
+              <button type="button" class="btn btn-sm" id="exhibit-reset"></button>
+            </div>
+            <p class="muted" role="status" id="exhibit-info"></p>
+            <button type="button" class="btn btn-primary" id="exhibit-save"></button>
+          </div>
+        </div>
+      </div>
+    </section>
     <main id="workspace" class="working-only">
       <div class="row work-title">
         <strong id="cur-proj-name"></strong>
         <span id="cur-stage-pill" hidden></span>
-        <a class="btn btn-sm hidden" id="btn-hdr-taskpack" download data-i18n="hdr.task_pack">下载提示词和参考图 ZIP</a>
+        <a class="btn btn-sm hidden" id="btn-hdr-taskpack" download data-i18n="hdr.task_pack">下载绘图资料 ZIP</a>
           <button class="btn btn-sm hidden" id="quick-resume" onclick="advanceQuick()">继续离线制作</button>
       </div>
       <nav class="stepper">
@@ -545,18 +619,53 @@
       <div class="prereq-banner hidden" id="stage3-prereq">⚠️ <span data-i18n="s3.prereq">请先在第 3 步构建并确认静态 17 态效果，再生成 24 帧角色动画。</span><button class="btn btn-sm" style="margin-left:8px;" onclick="showTab(2)">Stage 2</button></div>
       <section id="motion-editor" hidden>
         <fieldset id="motion-fields">
-          <div class="me-tools">
-            <select id="motion-batch" aria-label="Batch"></select>
-            <button type="button" class="btn btn-sm" id="motion-apply" data-i18n="move.review">预览搭配</button>
+          <div id="motion-recover" class="me-tools" hidden>
+            <span role="status" data-i18n="move.draft"></span>
+            <button type="button" class="btn btn-sm" id="recover-yes" data-i18n="move.recover"></button>
+            <button type="button" class="btn btn-sm" id="recover-no" data-i18n="move.discard"></button>
+          </div>
+          <div class="me-tools" id="performance-tools">
+            <button type="button" class="btn btn-sm btn-primary" id="doll-batch" data-i18n="doll.batch">为整套生成动作</button>
+            <button type="button" class="btn btn-sm" id="doll-show" aria-controls="doll-panel" aria-expanded="false" data-i18n="doll.library">动作素材库</button>
+            <button type="button" class="btn btn-sm" id="perf-open" aria-controls="perf-panel" aria-expanded="false" data-i18n="perf.poses">高质量动画</button>
             <span class="me-spacer"></span>
+            <label><span data-i18n="perf.duration">整套时长</span>
+              <select id="perf-duration"></select>
+            </label>
             <button type="button" class="btn btn-sm" id="motion-undo" data-i18n="move.undo">撤销</button>
             <button type="button" class="btn btn-sm" id="motion-redo" data-i18n="move.redo">重做</button>
+          </div>
+          <section id="doll-panel" class="tool-box" hidden>
+            <div class="me-tools">
+              <select id="doll-select" aria-label="Action"></select>
+              <button type="button" class="btn btn-sm btn-primary" id="doll-generate" data-i18n="doll.generate"></button>
+              <button type="button" class="btn btn-sm" id="doll-apply" data-i18n="doll.apply" hidden></button>
+              <button type="button" class="btn btn-sm" id="doll-save" data-i18n="doll.save" hidden></button>
+            </div>
+            <div id="doll-keys" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:6px;margin-top:8px"></div>
+            <p class="muted" id="doll-note" role="status"></p>
+          </section>
+          <div id="perf-panel" hidden class="tool-box">
+            <p data-i18n="perf.help"></p>
+            <label><span data-i18n="perf.engine"></span>
+              <select id="pose-engine" onchange="if (byId('motion-mode').value==='poses') editMotion()">
+                <option value="standard" data-i18n="perf.standard"></option>
+                <option value="rife20" data-i18n="perf.breakdowns">RC20</option>
+                <option value="rife19" data-i18n="perf.layered">RIFE · RC19</option>
+                <option value="rife18" data-i18n="perf.contact">RIFE · RC18</option>
+                <option value="rife">RIFE · RC17</option>
+              </select>
+            </label>
+            <small id="pose-status"></small>
+            <input id="perf-files" type="file" accept="image/png" multiple>
+            <div id="perf-list" class="me-tools"></div>
+            <button type="button" class="btn btn-sm" id="perf-save" data-i18n="perf.import"></button>
           </div>
           <div class="me-workspace">
             <div id="motion-strip" role="group"></div>
             <div class="me-monitor">
               <div class="motion-stage" id="motion-stage">
-                <div id="motion-viewport"><img id="motion-trial" alt="" hidden></div>
+                <div id="motion-viewport"><img id="motion-poster" alt="" hidden><img id="motion-trial" alt="" hidden></div>
                 <span id="motion-message" role="status"></span>
               </div>
               <div class="me-tools">
@@ -564,41 +673,68 @@
                 <button type="button" class="btn btn-sm" id="motion-prev">‹</button>
                 <output id="motion-time">–</output>
                 <button type="button" class="btn btn-sm" id="motion-next">›</button>
-                <select id="motion-rate"><option value=".5">0.5×</option><option selected value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+                <select id="motion-rate"><option value=".25">0.25×</option><option value=".5">0.5×</option><option selected value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
               </div>
               <div class="me-tools">
                 <select id="motion-view"><option value="live" data-i18n="move.live">当前试播</option><option value="original" data-i18n="move.original">原图</option><option value="saved" data-i18n="move.saved">调整前</option></select>
+                <button type="button" class="btn btn-sm" id="motion-face-zoom" aria-pressed="false" onclick="EyeStudio.toggleFaceZoom()" data-i18n="es.zoom_face">放大脸部</button>
                 <button type="button" class="btn btn-sm" id="motion-bg" data-i18n="move.bg">换背景</button>
                 <button type="button" class="btn btn-sm" id="motion-all" data-i18n="move.all">全景</button>
               </div>
             </div>
             <div class="me-settings">
+              <strong id="motion-current"></strong>
               <div class="motion-pickers">
-                <label><span data-i18n="move.state">选择指针</span><select id="motion-state" onchange="showMotionState()"></select></label>
+                <label class="me-state-picker"><span data-i18n="move.state">选择指针</span><select id="motion-state" onchange="showMotionState()"></select></label>
                 <label><span data-i18n="move.mode">风格</span><select id="motion-mode" onchange="editMotion()"></select></label>
+                <label><span id="recipe-title">角色表演</span><select id="motion-recipe" onchange="chooseRecipe()"></select></label>
                 <label><span data-i18n="move.type">人物动作</span><select id="motion-kind" onchange="editMotion(true)"></select></label>
-                <label><span data-i18n="move.effect">装饰</span><select id="motion-effect" onchange="editMotion()"></select></label>
-                <label><span data-i18n="move.eyes">眼神</span><select id="motion-eyes" onchange="editMotion()"></select></label>
               </div>
               <label class="motion-level"><span data-i18n="move.strength">动作幅度</span>
                 <input type="range" min="0" max="150" step="1" id="motion-strength" oninput="editMotion()">
                 <output id="motion-percent" for="motion-strength"></output>
               </label>
+              <details id="motion-finish">
+                <summary data-i18n="move.details">眼神与装饰</summary>
+                <div class="motion-pickers">
+                  <label><span data-i18n="move.eyes">眼神</span><select id="motion-eyes" onchange="editMotion()"></select></label>
+                  <label><span data-i18n="move.effect">装饰</span><select id="motion-effect" onchange="editMotion()"></select></label>
+                </div>
+                <div class="row motion-switches">
+                  <label><input type="checkbox" id="motion-natural" onchange="editMotion()"><span id="cycle-title">自然眨眼间隔</span></label>
+                  <label><input type="checkbox" id="motion-lag" onchange="editMotion()"> <span data-i18n="move.lag">发梢跟随</span></label>
+                  <label id="motion-alt-label"><input type="checkbox" id="motion-alt" onchange="editMotion()"> <span data-i18n="move.alt">使用第二张动作图</span></label>
+                </div>
+              </details>
               <div class="row motion-switches">
-                <label><input type="checkbox" id="motion-lag" onchange="editMotion()"> <span data-i18n="move.lag">发梢跟随</span></label>
-                <label id="motion-alt-label"><input type="checkbox" id="motion-alt" onchange="editMotion()"> <span data-i18n="move.alt">使用第二张动作图</span></label>
                 <label><input type="checkbox" id="motion-lock" onchange="editMotion()"> <span data-i18n="move.lock">不参与批量调整</span></label>
                 <button class="btn btn-sm" type="button" id="motion-reset" onclick="resetMotion()" data-i18n="move.reset">撤销这项调整</button>
               </div>
             </div>
           </div>
           <p class="muted" id="motion-note"></p>
+          <details class="me-extra">
+            <summary data-i18n="move.more"></summary>
+            <div class="me-tools">
+            <select id="motion-batch" aria-label="Batch"></select>
+            <button type="button" class="btn btn-sm" id="motion-apply" data-i18n="move.review">预览搭配</button>
+            <button type="button" class="btn btn-sm" id="perf-smart" data-i18n="perf.smart">智能动作</button>
+            </div>
+            <div class="me-tools">
+            <button type="button" class="btn btn-sm btn-primary" id="btn-eye-natural" onclick="EyeStudio.openModal()" data-i18n="es.natural_btn">调整眨眼</button>
+            <button type="button" class="btn btn-sm" id="btn-motion-richer" onclick="EyeStudio.openMotionModal(document.getElementById('motion-state')?.value)" data-i18n="es.richer_btn">动作细节</button>
+            <button type="button" class="btn btn-sm" id="perf-custom" data-i18n="perf.custom">自定义动作</button>
+            </div>
+          </details>
+          <div id="eye-friendly-banner" class="hidden"></div>
           <details id="rig-controls">
             <summary data-i18n="rig.title">调整人物动作</summary>
             <div class="me-binding">
               <canvas id="rig-canvas" width="768" height="768" tabindex="0"></canvas>
               <div class="me-toolbox">
                 <div class="me-tools">
+                  <label><input id="rig-layers" type="checkbox"> <span data-i18n="perf.layers">查看分区</span></label>
+                  <button type="button" class="btn btn-sm" id="perf-parts" data-i18n="perf.parts"></button>
                   <select id="rig-tool"></select>
                   <label><input type="checkbox" id="rig-visible" checked> <span data-i18n="rig.visible">显示标注</span></label>
                 </div>
@@ -781,10 +917,11 @@
 
   <!-- Hidden file input for single-state rework -->
   <input type="file" id="rework-file" accept="image/*" class="hidden" onchange="submitSingleRework()" />
-  <dialog id="image-check" aria-labelledby="check-message" oncancel="event.preventDefault()">
+  <span class="access" id="copy-status" role="status"></span>
+  <div id="image-check" hidden>
     <span class="check-spinner" aria-hidden="true"></span>
     <span id="check-message" role="status"></span>
-  </dialog>
+  </div>
   <div id="toast" role="status" aria-live="polite" onclick="this.style.display='none'" title="点击关闭提示"></div>
 
   <script>
@@ -874,7 +1011,10 @@
         const o = (document.getElementById("ed-outline")?.value) || "#1D2038";
         const f = (document.getElementById("ed-fill")?.value) || "#FAF2D6";
         const a = (document.getElementById("ed-accent")?.value) || "#E0B24C";
-        const q = `style=${encodeURIComponent(st)}&motif=${encodeURIComponent(mt)}&outline=${encodeURIComponent(o)}&fill=${encodeURIComponent(f)}&accent=${encodeURIComponent(a)}&size=96`;
+        const pc = window.CURRENT_POINTER_CONFIG || {};
+        let q = `style=${encodeURIComponent(st)}&motif=${encodeURIComponent(mt)}&outline=${encodeURIComponent(o)}&fill=${encodeURIComponent(f)}&accent=${encodeURIComponent(a)}&size=96`;
+        if (pc.material) q += `&material=${encodeURIComponent(pc.material)}`;
+        if (pc.pointer_motion) q += `&pointer_motion=${encodeURIComponent(pc.pointer_motion)}`;
         const imgLight = document.getElementById("ed-style-prev-light");
         const imgDark = document.getElementById("ed-style-prev-dark");
         if (imgLight) imgLight.src = `/api/style-preview?${q}&state=Normal`;
@@ -885,6 +1025,19 @@
         if (info && nameEl && descEl) {
           nameEl.textContent = L(info.name || st, info.name_en || st);
           descEl.textContent = L(info.description || "", info.description_en || info.description || "");
+        }
+        const tagsEl = document.getElementById("pp-current-tags");
+        if (tagsEl && META && META.styles) {
+          const mtInfo = (META.styles.motifs || {})[mt];
+          const matKey = pc.material || (info && info.material) || "matte";
+          const matInfo = (META.styles.materials || {})[matKey];
+          const pmKey = pc.pointer_motion || (info && info.pointer_motion) || "none";
+          const pmInfo = (META.styles.pointer_motions || {})[pmKey];
+          const tags = [];
+          if (matInfo) tags.push(L(matInfo.name, matInfo.name_en));
+          if (mtInfo && mt !== "none") tags.push(L(mtInfo.name, mtInfo.name_en));
+          if (pmInfo && pmKey !== "none") tags.push(L(pmInfo.name, pmInfo.name_en));
+          tagsEl.innerHTML = tags.map(t => `<span class="pp-tag">${escapeHtml(t)}</span>`).join("");
         }
       };
       if (immediate) run();
@@ -913,7 +1066,7 @@
       el.style.background = isErr ? "#a82424" : "#1d2038";
       el.style.display = "block";
       clearTimeout(window._tt);
-      window._tt = setTimeout(() => el.style.display = "none", 4600);
+      window._tt = setTimeout(() => el.style.display = "none", isErr ? 6500 : 2400);
     }
 
     function escapeHtml(val) {
@@ -1014,6 +1167,7 @@
     wireDropzone("dz-bframe", files => uploadBFrameFile(files[0]));
 
     window.addEventListener("paste", (e) => {
+      if (byId("library") || byId("showcase").classList.contains("editing") || IN_FLIGHT.has("checking-image")) return;
       const tag = (document.activeElement && document.activeElement.tagName || "").toUpperCase();
       if (tag === "TEXTAREA" || (tag === "INPUT" && document.activeElement.type !== "file")) return;
       const items = e.clipboardData && e.clipboardData.items;
@@ -1038,6 +1192,7 @@
       if (file.type && !file.type.startsWith("image/")) return toast(L("请选择图片文件","Please choose an image."), true);
       SOURCE_FILE_OBJ = file;
       prepareSource(file);
+      portraitCheck.inspect(file);
       const thumb = document.getElementById("dz-source-thumb");
       if (thumb) {
         if (SOURCE_PREVIEW_URL) URL.revokeObjectURL(SOURCE_PREVIEW_URL);
@@ -1216,7 +1371,7 @@
       const fb = document.getElementById("rework-user-feedback") ? document.getElementById("rework-user-feedback").value.trim() : "";
       const url = `/api/projects/${encodeURIComponent(CURRENT)}/task-cards?rework_state=${encodeURIComponent(REWORK_CARD_STATE)}&bframe_state=${encodeURIComponent(bSt)}&feedback=${encodeURIComponent(fb)}`;
       const project = CURRENT;
-      const request = ++cardRequest;
+      const request = ++cardRequest, repairState = REWORK_CARD_STATE;
       const query = poseQuery();
       let cards;
       setCardsLoading(true);
@@ -1225,7 +1380,7 @@
       } finally {
         if (request === cardRequest) setCardsLoading(false);
       }
-      if (request !== cardRequest || CURRENT !== project || bSt !== document.getElementById("bframe-state-sel").value) return;
+      if (request !== cardRequest || repairState !== REWORK_CARD_STATE || CURRENT !== project || bSt !== document.getElementById("bframe-state-sel").value) return;
       CARDS = cards;
       refreshSheetMenu();
       renderSelectedSheetCard();
@@ -1370,6 +1525,10 @@
       const sdBtn = document.getElementById("btn-shutdown-workbench");
       if (sdBtn) sdBtn.classList.toggle("hidden", !(META && META.can_shutdown));
       renderMeta();
+      if (typeof PointerGallery !== "undefined") {
+        PointerGallery.populateSelectOptions("new-style", "new-motif", byId("new-style")?.value || "chibi_bold", byId("new-motif")?.value || "star");
+        updateNewStylePreview();
+      }
     }
 
     function renderMeta() {
@@ -1497,49 +1656,46 @@
       const refThumb = (m.source_image && STATUS.assets && STATUS.assets.source_exists)
         ? `<img class="thumb-preview" src="/files/${enc}/${m.source_image}?t=${Date.now()}" alt="${L("参考图片","Reference image")}" />`
         : "";
-      const styleOpts = [
-        ["chibi_bold", L("可爱粗描边","Chibi Bold")],
-        ["flat_clean", L("简约扁平","Flat Clean")],
-        ["tech_sharp", L("锐利科技","Tech Sharp")],
-        ["pixel_retro", L("复古像素","Pixel Retro")],
-        ["pastel_bubble", L("奶油软糖","Pastel Bubble")],
-        ["ink_brush", L("国风墨韵","Ink Brush")],
-        ["neon_cyber", L("霓虹电光","Neon Cyber")],
-        ["crystal_gem", L("晶钻魔法","Crystal Gem")],
-      ];
-      const motifOpts = [
-        ["star", L("星芒","Star")], ["wheat", L("稻穗","Wheat")], ["paw", L("猫爪","Paw")],
-        ["petal", L("花瓣","Petal")], ["diamond", L("菱晶","Diamond")], ["dot", L("圆点","Dot")],
-      ];
+      window.CURRENT_POINTER_CONFIG = m.pointer_config ? { ...m.pointer_config } : {};
+      const stylesCatalog = (META && META.styles && META.styles.styles) || {};
+      const motifsCatalog = (META && META.styles && META.styles.motifs) || {};
+      const styleOpts = Object.keys(stylesCatalog).length
+        ? Object.entries(stylesCatalog).map(([k, info]) => [k, L(info.name || k, info.name_en || k)])
+        : [["chibi_bold", L("可爱粗描边","Chibi Bold")]];
+      const motifOpts = Object.keys(motifsCatalog).length
+        ? Object.entries(motifsCatalog).map(([k, info]) => [k, L(info.name || k, info.name_en || k)])
+        : [["star", L("星芒","Star")]];
       const curInfo = styleCatalogEntry(m.pointer_style);
 
       document.getElementById("plan-editor").innerHTML = `
         <div class="design">
           <div class="artboard">${refThumb}</div>
           <div class="adjustments">
-            <label class="field">${L("指针样式","Style")} <select id="ed-style">
-              ${styleOpts.map(([k, lbl]) => `<option value="${k}" ${m.pointer_style===k?"selected":""}>${lbl}</option>`).join("")}
-            </select></label>
-            <div class="style-preview-strip">
-              <div class="style-preview-tiles">
-                <div class="style-preview-tile" title="${L("浅色桌面预览","Light backdrop")}"><img id="ed-style-prev-light" alt="" /></div>
-                <div class="style-preview-tile dark" title="${L("深色桌面预览","Dark backdrop")}"><img id="ed-style-prev-dark" alt="" /></div>
+            <div class="pp-trigger-card">
+              <div class="pp-dual-tiles">
+                <div class="pp-tile" title="${L("浅色桌面预览","Light backdrop")}"><img id="ed-style-prev-light" alt="" /></div>
+                <div class="pp-tile dark" title="${L("深色桌面预览","Dark backdrop")}"><img id="ed-style-prev-dark" alt="" /></div>
               </div>
-              <div class="style-preview-meta">
+              <div class="pp-summary">
                 <strong id="ed-style-prev-name">${escapeHtml(curInfo ? L(curInfo.name, curInfo.name_en) : m.pointer_style)}</strong>
-                <span id="ed-style-prev-desc">${escapeHtml(curInfo ? L(curInfo.description, curInfo.description_en || curInfo.description) : L("切换上方样式或配色即可实时预览","Pick any of the 8 styles or colors to preview live"))}</span>
+                <small id="ed-style-prev-desc">${escapeHtml(curInfo ? L(curInfo.description, curInfo.description_en || curInfo.description) : "")}</small>
+                <div class="pp-tags" id="pp-current-tags"></div>
               </div>
+              <button type="button" class="btn btn-primary" id="btn-open-pointer-gallery" onclick="PointerGallery.open('plan')">🎨 ${L("更换样式","Change Style")}</button>
             </div>
-            <label class="field">${L("装饰图案","Motif")} <select id="ed-motif">
-              ${motifOpts.map(([k, lbl]) => `<option value="${k}" ${m.motif===k?"selected":""}>${lbl}</option>`).join("")}
-            </select></label>
             <div class="field"><span>${L("配色","Colors")}</span><div class="swatches">
               ${[["outline", L("描边","Outline")], ["fill", L("底色","Fill")], ["accent", L("点缀","Accent")]].map(
                 ([k,label]) => `<label><input type="color" id="ed-${k}" value="${escapeHtml(p[k])}"/>${label}</label>`
               ).join("")}
             </div></div>
             <details class="design-extra">
-              <summary>${L("更多选项","More options")}</summary>
+              <summary>${L("更多选项（快速下拉与帧率）","More options (quick dropdowns & FPS)")}</summary>
+              <label class="field">${L("指针样式","Style")} <select id="ed-style">
+                ${styleOpts.map(([k, lbl]) => `<option value="${k}" ${m.pointer_style===k?"selected":""}>${escapeHtml(lbl)}</option>`).join("")}
+              </select></label>
+              <label class="field">${L("装饰图案","Motif")} <select id="ed-motif">
+                ${motifOpts.map(([k, lbl]) => `<option value="${k}" ${m.motif===k?"selected":""}>${escapeHtml(lbl)}</option>`).join("")}
+              </select></label>
               <label class="field">${L("抠图背景","Key color")} <select id="ed-chroma">
                 ${[["#FF00FF",L("品红","Magenta")],["#00FF00",L("绿幕","Green")],["#00FFFF",L("青幕","Cyan")]].map(
                   ([k,v]) => `<option value="${k}" ${p.chroma_bg===k?"selected":""}>${v}</option>`
@@ -1669,19 +1825,34 @@
     // ---------------------------------------------------------
     // Targeted Single-State Rework & Local QA Drawer (Req 6 & 8)
     // ---------------------------------------------------------
-    async function openReworkDrawer(stateKey) {
+    let repairRequest = 0;
+    function refreshRepairTitle() {
+      const state = STATUS?.manifest?.states?.find(item => item.key === REWORK_CARD_STATE);
+      const action = REJECTED_CARD ? L("已保留原图", "Original kept") : L("调整动作", "Repair pose");
+      byId("rework-drawer-title").textContent = action + (state ? " · " + CS_I18N.stateLabel(state) : "");
+    }
+
+    async function openReworkDrawer(stateKey, suggestion = "") {
       if (!CURRENT) return;
       REJECTED_CARD = null;
+      const field = byId("rework-user-feedback");
+      if (stateKey !== REWORK_CARD_STATE) field.value = "";
+      if (suggestion && !field.value.includes(suggestion)) {
+        field.value = [field.value.trim(), suggestion].filter(Boolean).join("\n");
+      }
       REWORK_CARD_STATE = stateKey;
+      byId("adjust").open = true;
       const drawer = document.getElementById("rework-drawer");
       drawer.classList.remove("hidden");
-      document.getElementById("rework-drawer-title").textContent = `🔧 单态本地质检与定向返修任务卡 · ${stateKey}`;
+      refreshRepairTitle();
       await refreshReworkCard(false);
       drawer.scrollIntoView({ behavior: "smooth", block: "center" });
     }
 
     async function refreshReworkCard(showToast=false) {
       if (!CURRENT) return;
+      const project = CURRENT, state = REWORK_CARD_STATE, revision = ++repairRequest;
+      const stale = () => project !== CURRENT || state !== REWORK_CARD_STATE || revision !== repairRequest || REJECTED_CARD;
       const fb = document.getElementById("rework-user-feedback").value.trim();
       if (REJECTED_CARD) {
         CARDS.rework = {
@@ -1695,6 +1866,7 @@
       }
       try {
         const res = await api(`/api/projects/${encodeURIComponent(CURRENT)}/qa?kind=state&${poseQuery()}&ref=${encodeURIComponent(REWORK_CARD_STATE)}&feedback=${encodeURIComponent(fb)}`);
+        if (stale()) return;
         renderQABox("rework-qa-detail", res.qa_report);
         if (res.rework_card) {
           if (!CARDS) CARDS = {};
@@ -1703,9 +1875,10 @@
         }
         if (showToast) toast(L("提示词已更新", "Prompt updated."));
       } catch (e) {
-        // Fallback: still show rework prompt card even if sticker not uploaded yet
+        if (stale()) return;
         await loadTaskCards();
-        document.getElementById("rework-qa-detail").innerHTML = `<div class="muted">该形态尚未导入素材，已生成标准单态绘制提示词。</div>`;
+        if (stale()) return;
+        byId("rework-qa-detail").textContent = L("暂时无法检查，已显示绘图提示词。", "Review unavailable. Showing the drawing prompt.");
         if (showToast) toast(L("提示词已更新", "Prompt updated."));
       }
     }
@@ -1766,15 +1939,16 @@
         const info = await api(`/api/projects/${encodeURIComponent(CURRENT)}/eyes/${encodeURIComponent(stKey)}`);
         EYE_AUTO = info.auto_eyes_256 || [];
         EYE_OVERRIDE = (info.override_eyes_256 || []).map(e => [...e]);
-        const refNote = info.blink_sprite_usable
-          ? " | ✨ 已启用 sheet3 闭眼参考图"
-          : (info.blink_sprite_rejected
-            ? " | ⚠️ 检测到 sheet3 闭眼参考图但与当前立绘轮廓不匹配，已自动回退"
-            : "");
-        const ovrNote = info.partial_override ? (CS_I18N.isZh() ? " (⚠️ 需标注双眼才生效)" : " (⚠️ Mark both eyes)") : "";
-        document.getElementById("eye-coords-readout").textContent = CS_I18N.isZh()
-          ? `自动检测: ${EYE_AUTO.length ? JSON.stringify(EYE_AUTO) : '未检出'} | 手动覆盖: ${EYE_OVERRIDE.length ? JSON.stringify(EYE_OVERRIDE) : '无'}${ovrNote}${refNote}`
-          : `Auto: ${EYE_AUTO.length ? JSON.stringify(EYE_AUTO) : 'none'} | Override: ${EYE_OVERRIDE.length ? JSON.stringify(EYE_OVERRIDE) : 'none'}${ovrNote}${refNote}`;
+        const friendlyMsg = L(info.message_zh || "点选画布或直接拖动圆圈调整左右眼位置。", info.message_en || "Click or drag circles on the canvas to adjust eyes.");
+        const ovrNote = info.partial_override ? (CS_I18N.isZh() ? "（请同时标出左右双眼）" : " (Please mark both eyes)") : "";
+        const kfTag = info.blink_sprite_usable
+          ? (CS_I18N.isZh() ? " · 专属闭眼图生效" : " · Closed-eye image active")
+          : (info.blink_sprite_rejected ? (CS_I18N.isZh() ? " · 闭眼图未通过校验已回退" : " · Closed-eye image rejected") : "");
+        document.getElementById("eye-coords-readout").textContent = friendlyMsg + ovrNote + kfTag;
+        if (typeof EyeStudio !== "undefined") {
+          EyeStudio.wireInteractiveEyeCanvas();
+          EyeStudio.updateFriendlyBanner(document.getElementById("motion-state")?.value || stKey);
+        }
         const img = new Image();
         img.onload = () => { EYE_IMG = img; redrawEyeCanvas(); };
         img.onerror = () => { EYE_IMG = null; redrawEyeCanvas(); };
@@ -1925,7 +2099,7 @@
     // ---------------------------------------------------------
     async function initProject() {
       if (IN_FLIGHT.has("init")) return;
-      const f = SOURCE_FILE_OBJ || document.getElementById("new-image").files[0];
+      const {file:f, eyes:portraitEyes} = portraitCheck.source(SOURCE_FILE_OBJ || byId("new-image").files[0]);
       if (!f) return toast(CS_I18N.isZh() ? "请先拖入、选择或粘贴一张参考图片" : "Please drop, select, or paste a reference image first.", true);
       const name = document.getElementById("new-name").value.trim() || "my_cursor";
       IN_FLIGHT.add("init");
@@ -1947,7 +2121,6 @@
         });
         await loadMeta();
         await selectProject(res.project_name);
-        toast(CS_I18N.isZh() ? "项目创建成功！可复制视觉分析提示词给任意 AI 或直接确认设计方案。" : "Project created! Copy the visual analysis prompt for any AI or approve the design plan.");
       } catch (e) { toast(e.message, true); }
       finally {
         IN_FLIGHT.delete("init");
@@ -1956,7 +2129,7 @@
     }
 
     async function quickFromForm() {
-      const f = SOURCE_FILE_OBJ || document.getElementById("new-image").files[0];
+      const {file:f, eyes:portraitEyes} = portraitCheck.source(SOURCE_FILE_OBJ || byId("new-image").files[0]);
       if (!f) return toast(L("请选择图片", "Choose an image first."), true);
       const name = byId("new-name").value.trim();
       if (!name) {
@@ -1966,7 +2139,7 @@
       try {
         const b64 = await fileToB64(f);
         await runAsyncJob({
-          kind: "quick",
+          kind: "quick", portrait_eyes:portraitEyes,
           project_name: name,
           display_title: document.getElementById("new-title").value.trim() || name,
           pointer_style: document.getElementById("new-style").value,
@@ -2028,6 +2201,7 @@
         await api(`/api/projects/${encodeURIComponent(CURRENT)}/plan`, "POST", {
           pointer_style: document.getElementById("ed-style").value,
           motif: document.getElementById("ed-motif").value,
+          pointer_config: window.CURRENT_POINTER_CONFIG || {},
           fps: Number(document.getElementById("ed-fps").value) || 12,
           transparent_stickers: document.getElementById("ed-transparent").checked,
           palette: {
@@ -2048,7 +2222,7 @@
       if (IN_FLIGHT.size) return;
       IN_FLIGHT.add("approval");
       try {
-        if (stage === "animated_approved" && motionEdits.size) return toast(L("请先生成修改后的动画。", "Build your edited animation first."), true);
+        if (stage === "animated_approved" && (motionEdits.size || MotionEditor.timing())) return toast(L("请先生成修改后的动画。", "Build your edited animation first."), true);
         if (stage === "planned" && byId("plan-editor").dataset.dirty && !(await savePlanEdits())) return;
         await api(`/api/projects/${encodeURIComponent(CURRENT)}/approve`, "POST", { stage, confirmed: true });
         await loadMeta();
@@ -2059,7 +2233,6 @@
           return;
         }
         if (forcedPkgMode) document.getElementById("pkg-mode").value = forcedPkgMode;
-        toast(L("已确认", "Approved."));
       } catch (e) { toast(e.message, true); }
       finally { IN_FLIGHT.delete("approval"); }
     }
@@ -2085,7 +2258,8 @@
           REJECTED_CARD = card;
           CARDS.rework = card;
           renderAllCards();
-          document.getElementById("rework-drawer-title").textContent = "未替换原图 · " + qa.state_label;
+          byId("adjust").open = true;
+          refreshRepairTitle();
           renderQABox("rework-qa-detail", qa);
           document.getElementById("rework-drawer").classList.remove("hidden");
         }
@@ -2104,7 +2278,6 @@
         await loadMeta();
         await selectProject(CURRENT, { autoSwitchTab: false });
         renderQABox("pilot-qa-box", res.qa_report);
-        toast(L("试做图已导入", "Pilot imported."));
       } catch (e) { showImportError(e, "pilot-qa-box"); }
       finally { endImageCheck(); }
     }
@@ -2231,9 +2404,10 @@
       byId("motion-fields").disabled = true;
       IN_FLIGHT.add("motion-save");
       try {
-        if (commitMotion && motionEdits.size) {
-          await api("/api/projects/" + encodeURIComponent(CURRENT) + "/plan", "POST", {motion_changes:Object.fromEntries(motionEdits)});
+        if (commitMotion && (motionEdits.size || MotionEditor.timing())) {
+          await api("/api/projects/" + encodeURIComponent(CURRENT) + "/plan", "POST", {motion_changes:Object.fromEntries(motionEdits),...MotionEditor.timing()});
           motionEdits.clear();
+          document.getElementById("perf-duration").value="";
           await selectProject(CURRENT, {autoSwitchTab:false});
         }
         await runAsyncJob({ kind: "animate", project_name: CURRENT, force }, L("生成动画", "Rendering animation"), async (res) => {
